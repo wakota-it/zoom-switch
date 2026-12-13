@@ -1,4 +1,4 @@
-PRZEŁĄCZNIK ZOOM 1.1.2 — PORTABLE
+PRZEŁĄCZNIK ZOOM 1.2.0 — PORTABLE
 
 Uruchom PrzelacznikEkranu.exe. Program działa na pasku zadań.
 Nie wymaga instalacji ani osobnego instalowania .NET.
@@ -15,6 +15,16 @@ Ustawienia zapisują się w pliku ustawienia.json obok aplikacji.
 5. Kliknij ponownie zaznaczony kafelek, aby odznaczyć aplikację,
    wyłączyć pilnowanie i przywrócić wcześniejsze ustawienia
    „zawsze na wierzchu”. Zamknięcie programu robi to samo.
+
+PILNOWANIE EKRANU I UDOSTĘPNIANIE
+Wybrane okno jest utrzymywane nad wszystkimi widocznymi oknami aplikacji
+na wybranym monitorze, także nad innymi oknami „zawsze na wierzchu”.
+Podczas Twojego udostępniania w Zoom program automatycznie wybiera
+JW Library i blokuje kafelek Zoom. Żadne okno nie jest minimalizowane.
+Ochrona włącza się już przy wyborze udostępniania. Po zakończeniu
+kafelek Zoom odblokuje się po około sekundzie; wybór JW Library pozostaje.
+Status „Na wierzchu” wymaga potwierdzenia rzeczywistej kolejności okien.
+Bez ustawionego skrótu jego wiersz nie jest wyświetlany.
 
 JĘZYKI
 Ustawienia → Język aplikacji: Polski / English / Русский / Lietuvių.

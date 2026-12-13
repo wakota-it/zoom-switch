@@ -5,6 +5,7 @@ namespace Ekran;
 internal static class Theme
 {
     public static readonly Color Bg = Color.FromArgb(17, 21, 30), Surface = Color.FromArgb(27, 33, 45), Text = Color.FromArgb(242, 244, 250), Muted = Color.FromArgb(158, 169, 188), Purple = Color.FromArgb(185, 164, 255), Cyan = Color.FromArgb(108, 217, 224);
+    public static readonly Color ZoomBlue = Color.FromArgb(11, 92, 255), ZoomText = Color.FromArgb(98, 156, 255);
     public static Font Font(float size, FontStyle style = FontStyle.Regular) => new("Segoe UI", size, style);
     public static Label Label(string text, int x, int y, int w, int h, float size = 10, Color? color = null, FontStyle style = FontStyle.Regular) => new() { Text = text, Location = new(x, y), Size = new(w, h), Font = Font(size, style), ForeColor = color ?? Text, BackColor = Color.Transparent };
     public static Button Button(string text, int x, int y, int w, int h)
@@ -64,7 +65,7 @@ internal sealed class SourceButton : Button
         using var path = new GraphicsPath();
         int r = 18, w = Width - 2, h = Height - 2;
         path.AddRoundedRectangle(new RectangleF(1, 1, w, h), new SizeF(r, r));
-        using var fill = new SolidBrush(Chosen ? Color.FromArgb(45, 43, 66) : hover ? Color.FromArgb(37, 45, 61) : Theme.Surface);
+        using var fill = new SolidBrush(!Enabled ? Theme.Bg : Chosen ? (Caption == "Zoom" ? Color.FromArgb(22, 39, 70) : Color.FromArgb(45, 43, 66)) : hover ? Color.FromArgb(37, 45, 61) : Theme.Surface);
         using var border = new Pen(Chosen ? Accent : Color.FromArgb(52, 62, 80), Chosen ? 2 : 1);
         g.FillPath(fill, path); g.DrawPath(border, path);
         using var accent = new SolidBrush(Accent);
@@ -78,7 +79,7 @@ internal sealed class SourceButton : Button
         g.DrawImage(appImage, imageBounds, imageCrop, GraphicsUnit.Pixel);
         g.Restore(imageState);
         if (Chosen) { g.FillEllipse(accent, Width - 32, 24, 9, 9); }
-        TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(19, 62, Width - 34, 30), Theme.Text, TextFormatFlags.Left);
+        TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(19, 62, Width - 34, 30), Enabled ? Theme.Text : Theme.Muted, TextFormatFlags.Left);
         TextRenderer.DrawText(g, L.T(Detail), detailFont, new Rectangle(20, 96, Width - 30, 25), Theme.Muted, TextFormatFlags.Left);
         if (Focused) { using var focus = new Pen(Accent) { DashStyle = DashStyle.Dot }; g.DrawRectangle(focus, 8, 8, Width - 17, Height - 17); }
     }
@@ -122,13 +123,13 @@ internal sealed class MainForm : Form
     readonly bool demo;
     readonly LayerController controller;
     readonly SelectionHints selectionHints = new();
-    readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
+    readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     readonly SourceButton library, zoom;
     readonly SettingsButton options;
     readonly ToolTip tooltips = new();
     readonly Label state, hint, shortcut, monitorLabel;
     readonly List<Form> demoWindows = new();
-    bool switching, ending, refreshing, hotkeyRegistered;
+    bool switching, ending, refreshing, hotkeyRegistered, refreshQueued;
     Source? pending;
     readonly Native.EventProc winEvent;
     readonly List<nint> hooks = new();
@@ -150,9 +151,9 @@ internal sealed class MainForm : Form
         Controls.Add(options); tooltips.SetToolTip(options, L.T("Ustawienia"));
         options.Click += (_, _) => OpenSettings();
         Controls.Add(Theme.Label(L.T("Co pokazać?"), 24, 52, 430, 47, 25, Theme.Text, FontStyle.Bold));
-        monitorLabel = Theme.Label(L.T("Wyszukuję drugi monitor…"), 26, 104, 435, 24, 10, Theme.Muted); Controls.Add(monitorLabel);
+        monitorLabel = Theme.Label(L.T("Wyszukuję drugi monitor…"), 32, 104, 429, 24, 10, Theme.Muted); Controls.Add(monitorLabel);
         library = new("JW Library", L.T("Materiały i multimedia"), Theme.Purple, new(26, 144, 210, 135));
-        zoom = new("Zoom", L.T("Obraz ze spotkania"), Theme.Cyan, new(252, 144, 210, 135));
+        zoom = new("Zoom", L.T("Obraz ze spotkania"), Theme.ZoomBlue, new(252, 144, 210, 135));
         Controls.Add(library); Controls.Add(zoom);
         library.Click += async (_, _) => await Choose(Source.Library);
         zoom.Click += async (_, _) => await Choose(Source.Zoom);
@@ -161,16 +162,17 @@ internal sealed class MainForm : Form
         shortcut = Theme.Label("", 26, 381, 436, 25, 9, Theme.Muted); Controls.Add(shortcut);
         winEvent = (_, _, hwnd, obj, _, _, _) =>
         {
-            if (obj != 0 || ending || hwnd == Handle || !IsHandleCreated) return;
-            if (hwnd != controller.Pair.Library?.Handle && hwnd != controller.Pair.Zoom?.Handle && !Rules.IsSelectionHintClass(Native.Class(hwnd))) return;
-            try { BeginInvoke(() => { if (!switching) RefreshState(); }); } catch { }
+            if (obj != 0 || ending || !IsHandleCreated || refreshQueued) return;
+            refreshQueued = true;
+            try { BeginInvoke(() => { refreshQueued = false; if (!switching) RefreshState(); }); }
+            catch { refreshQueued = false; }
         };
         Shown += (_, _) =>
         {
             if (demo) CreateDemoWindows();
             RegisterShortcut();
-            foreach (var range in new[] { (3u, 3u), (0x8002u, 0x8004u) })
-            { var h = Native.SetWinEventHook(range.Item1, range.Item2, 0, winEvent, 0, 0, 2); if (h != 0) hooks.Add(h); }
+            foreach (var range in new[] { (3u, 3u), (0x8000u, 0x8004u), (0x800Bu, 0x800Bu), (0x16u, 0x17u) })
+            { var h = Native.SetWinEventHook(range.Item1, range.Item2, 0, winEvent, 0, 0, 0); if (h != 0) hooks.Add(h); }
             RefreshState(); timer.Start();
         };
         timer.Tick += (_, _) => { if (!switching) RefreshState(); };
@@ -188,18 +190,22 @@ internal sealed class MainForm : Form
         refreshing = true;
         try
         {
-            controller.Scan(settings); controller.Guard(settings);
+            controller.Scan(settings); controller.Guard();
             if (!demo) selectionHints.Update(controller.Screen, settings.HideZoomSelectionHints);
             monitorLabel.Text = controller.Screen is Screen s ? $"{(demo ? L.T("TRYB TESTOWY  ·  ") : "")}{s.DeviceName.Replace("\\\\.\\", "")}  ·  {s.Bounds.Width} × {s.Bounds.Height}" : L.T("Drugi monitor nie jest dostępny");
             library.Chosen = controller.Selected == Source.Library; zoom.Chosen = controller.Selected == Source.Zoom;
+            zoom.Enabled = !controller.ZoomLocked;
+            tooltips.SetToolTip(zoom, controller.ZoomLocked ? L.T("Podczas udostępniania Zoom jest zablokowany. Na ekranie prezentacji pozostaje JW Library.") : null);
             library.Invalidate(); zoom.Invalidate();
-            state.Text = controller.Selected switch { Source.Library => L.T("●  Na wierzchu: JW Library"), Source.Zoom => L.T("●  Na wierzchu: Zoom"), _ => L.T("Wybierz okno, które ma być na wierzchu") };
-            state.ForeColor = controller.Selected == Source.Zoom ? Theme.Cyan : controller.Selected == Source.Library ? Theme.Purple : Theme.Text;
+            state.Text = controller.Selected != Source.None && !controller.Confirmed ? L.T("Wysuwam wybrane okno…") : controller.Selected switch { Source.Library => L.T("●  Na wierzchu: JW Library"), Source.Zoom => L.T("●  Na wierzchu: Zoom"), _ => L.T("Wybierz okno, które ma być na wierzchu") };
+            state.ForeColor = controller.Selected == Source.Zoom ? Theme.ZoomText : controller.Selected == Source.Library ? Theme.Purple : Theme.Text;
             bool ready = controller.Selected != Source.None && controller.Pair.Library != null && controller.Pair.Zoom != null &&
                 (controller.Message == controller.Pair.Message || controller.Message == L.T("Na wierzchu: JW Library") || controller.Message == L.T("Na wierzchu: Zoom"));
             hint.Text = notice ?? (ready ? "" : controller.Message);
-            if (notice == null && selectionHints.HiddenCount > 0) hint.Text = L.T("Ukryto oznaczenia monitora Zoom.");
-            shortcut.Text = L.T("Skrót: ") + Theme.Hotkey(settings.HotkeyModifiers, settings.HotkeyKey);
+            if (notice == null && controller.ZoomLocked && controller.Selected == Source.Library) hint.Text = L.T("Podczas udostępniania Zoom jest zablokowany. Na ekranie prezentacji pozostaje JW Library.");
+            else if (notice == null && selectionHints.HiddenCount > 0) hint.Text = L.T("Ukryto oznaczenia monitora Zoom.");
+            shortcut.Visible = settings.HotkeyKey != 0;
+            shortcut.Text = shortcut.Visible ? L.T("Skrót: ") + Theme.Hotkey(settings.HotkeyModifiers, settings.HotkeyKey) : "";
             if (!hotkeyRegistered && settings.HotkeyKey != 0) shortcut.Text += L.T(" (zajęty)");
         }
         catch (Exception e) { notice = L.T("Nie udało się odczytać okien: ") + e.Message; hint.Text = notice; }
@@ -208,6 +214,7 @@ internal sealed class MainForm : Form
 
     async Task Choose(Source source)
     {
+        if (controller.ZoomLocked && source == Source.Library) return;
         if (!switching && controller.Selected == source)
         {
             pending = null; controller.Release(); notice = null; RefreshState();
@@ -265,7 +272,7 @@ internal sealed class MainForm : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0312 && m.WParam == 1)
-        { _ = Switch(Rules.Toggle(pending ?? controller.Selected, controller.VisibleSource())); return; }
+        { _ = Switch(Rules.DuringSharing(Rules.Toggle(pending ?? controller.Selected, controller.VisibleSource()), controller.ZoomLocked)); return; }
         base.WndProc(ref m);
     }
     void CreateDemoWindows()
@@ -287,7 +294,7 @@ internal sealed class SettingsForm : Form
     public Settings Result { get; private set; }
     readonly ComboBox monitors;
     readonly ComboBox languages;
-    readonly CheckBox fade, guard, minimize, hideHints;
+    readonly CheckBox fade, minimize, hideHints;
     readonly TrackBar duration;
     readonly TextBox keyBox;
     readonly Label validation;
@@ -295,7 +302,7 @@ internal sealed class SettingsForm : Form
     public SettingsForm(Settings value)
     {
         Result = value; key = value.HotkeyKey; modifiers = value.HotkeyModifiers;
-        Text = L.T("Ustawienia przełącznika"); Icon = Theme.Icon(); ClientSize = new(484, 603);
+        Text = L.T("Ustawienia przełącznika"); Icon = Theme.Icon(); ClientSize = new(484, 566);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent; BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Font(10); AutoScaleMode = AutoScaleMode.Dpi;
         Controls.Add(Theme.Label(L.T("Ekran prezentacji"), 24, 21, 420, 26, 15, Theme.Text, FontStyle.Bold));
@@ -312,12 +319,11 @@ internal sealed class SettingsForm : Form
         duration.ValueChanged += (_, _) => timeLabel.Text = $"{duration.Value} ms";
         fade.CheckedChanged += (_, _) => duration.Enabled = fade.Checked; duration.Enabled = fade.Checked;
         Controls.Add(duration); Controls.Add(timeLabel);
-        guard = Check(L.T("Pilnuj wybranego okna na wierzchu"), 237, value.Guard);
-        hideHints = Check(L.T("Ukryj oznaczenia monitora przy wyborze w Zoom"), 274, value.HideZoomSelectionHints);
-        minimize = Check(L.T("Po wyborze minimalizuj panel na pasek zadań"), 310, value.MinimizePanel);
-        Controls.Add(Theme.Label(L.T("Twój skrót do przełączania"), 25, 355, 420, 26, 11, Theme.Text, FontStyle.Bold));
-        validation = Theme.Label(L.T("Kliknij pole i naciśnij kombinację z Ctrl, Alt lub Shift."), 25, 429, 435, 34, 9, Theme.Muted); Controls.Add(validation);
-        keyBox = new TextBox { Location = new(25, 389), Size = new(327, 30), ReadOnly = true, BackColor = Theme.Surface, ForeColor = Theme.Text, Font = Theme.Font(11), Text = Theme.Hotkey(modifiers, key), AccessibleName = L.T("Naciśnij własny skrót klawiaturowy") };
+        hideHints = Check(L.T("Ukryj oznaczenia monitora przy wyborze w Zoom"), 237, value.HideZoomSelectionHints);
+        minimize = Check(L.T("Po wyborze minimalizuj panel na pasek zadań"), 273, value.MinimizePanel);
+        Controls.Add(Theme.Label(L.T("Twój skrót do przełączania"), 25, 318, 420, 26, 11, Theme.Text, FontStyle.Bold));
+        validation = Theme.Label(L.T("Kliknij pole i naciśnij kombinację z Ctrl, Alt lub Shift."), 25, 392, 435, 34, 9, Theme.Muted); Controls.Add(validation);
+        keyBox = new TextBox { Location = new(25, 352), Size = new(327, 30), ReadOnly = true, BackColor = Theme.Surface, ForeColor = Theme.Text, Font = Theme.Font(11), Text = Theme.Hotkey(modifiers, key), AccessibleName = L.T("Naciśnij własny skrót klawiaturowy") };
         keyBox.KeyDown += (_, e) =>
         {
             e.SuppressKeyPress = true;
@@ -327,10 +333,10 @@ internal sealed class SettingsForm : Form
             key = (uint)e.KeyCode; modifiers = mod; keyBox.Text = Theme.Hotkey(modifiers, key); validation.Text = "";
         };
         Controls.Add(keyBox);
-        var clear = Theme.Button(L.T("Wyczyść"), 365, 387, 93, 31); Controls.Add(clear);
+        var clear = Theme.Button(L.T("Wyczyść"), 365, 350, 93, 31); Controls.Add(clear);
         clear.Click += (_, _) => { key = modifiers = 0; keyBox.Text = Theme.Hotkey(0, 0); validation.Text = ""; };
-        var cancel = Theme.Button(L.T("Anuluj"), 244, 481, 100, 32); cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
-        var save = Theme.Button(L.T("Zapisz"), 357, 481, 101, 32); save.BackColor = Color.FromArgb(63, 52, 99); Controls.Add(save);
+        var cancel = Theme.Button(L.T("Anuluj"), 244, 444, 100, 32); cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
+        var save = Theme.Button(L.T("Zapisz"), 357, 444, 101, 32); save.BackColor = Color.FromArgb(63, 52, 99); Controls.Add(save);
         save.Click += (_, _) =>
         {
             if (key != 0)
@@ -338,7 +344,7 @@ internal sealed class SettingsForm : Form
                 if (!Native.RegisterHotKey(Handle, 2, modifiers | 0x4000, key)) { validation.Text = L.T("Ten skrót jest już zajęty. Wybierz inną kombinację."); return; }
                 Native.UnregisterHotKey(Handle, 2);
             }
-            Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, Guard = guard.Checked, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, HotkeyKey = key, HotkeyModifiers = modifiers };
+            Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, HotkeyKey = key, HotkeyModifiers = modifiers };
             DialogResult = DialogResult.OK; Close();
         };
         foreach (Control control in Controls) control.Top += 72;

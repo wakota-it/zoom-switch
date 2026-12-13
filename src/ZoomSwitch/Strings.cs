@@ -17,6 +17,8 @@ internal static partial class L
         ["Pokaż "] = ("Show ", "Показать "),
         ["Wybierz okno, które ma być na wierzchu"] = ("Choose the window to keep in front", "Выберите окно переднего плана"),
         ["Ustawienia"] = ("Settings", "Настройки"),
+        ["Wysuwam wybrane okno…"] = ("Bringing the selected window to the front…", "Выбранное окно выводится на передний план…"),
+        ["Podczas udostępniania Zoom jest zablokowany. Na ekranie prezentacji pozostaje JW Library."] = ("Zoom is locked while sharing. JW Library stays on the presentation display.", "Во время демонстрации Zoom заблокирован. На экране презентации остаётся JW Library."),
         ["Skrót: "] = ("Shortcut: ", "Сочетание: "),
         ["Nie ustawiono"] = ("Not set", "Не задано"),
         ["Spacja"] = ("Space", "Пробел"),

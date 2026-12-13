@@ -20,6 +20,8 @@ internal static partial class L
             ["Pokaż "] = "Rodyti ",
             ["Wybierz okno, które ma być na wierzchu"] = "Pasirinkite langą, kuris bus viršuje",
             ["Ustawienia"] = "Nustatymai",
+            ["Wysuwam wybrane okno…"] = "Pasirinktas langas iškeliamas į viršų…",
+            ["Podczas udostępniania Zoom jest zablokowany. Na ekranie prezentacji pozostaje JW Library."] = "Bendrinant ekraną Zoom užrakintas. Pristatymo ekrane lieka JW Library.",
             ["Skrót: "] = "Klavišai: ",
             ["Nie ustawiono"] = "Nenustatyta",
             ["Spacja"] = "Tarpas",

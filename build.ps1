@@ -28,6 +28,9 @@ try {
     $testProcess = Start-Process -FilePath $testExe -ArgumentList '--self-test' -Wait -PassThru -WindowStyle Hidden
     if ($testProcess.ExitCode -ne 0) { throw "Self-tests failed with exit code $($testProcess.ExitCode)" }
     Write-Host 'Self-tests passed.'
+    $nativeTests = Start-Process -FilePath $testExe -ArgumentList '--native-test' -Wait -PassThru -WindowStyle Hidden
+    if ($nativeTests.ExitCode -ne 0) { throw "Native window tests failed with exit code $($nativeTests.ExitCode)" }
+    Write-Host 'Native window tests passed.'
 
     Invoke-Dotnet -Arguments @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none', '-p:DebugSymbols=false', '--no-restore', '-o', $package, '--nologo')
 

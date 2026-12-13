@@ -8,6 +8,7 @@ internal static class Program
     static int Main(string[] args)
     {
         if (args.Contains("--self-test")) return Tests.Run();
+        if (args.Contains("--native-test")) { ApplicationConfiguration.Initialize(); return NativeTests.Run(); }
         L.Set(Settings.Load().Language);
         ApplicationConfiguration.Initialize();
         using var mutex = new Mutex(true, "Local\\Ekran.Portable.Switcher.1", out bool first);
@@ -32,7 +33,6 @@ internal sealed class Settings
     public string Monitor { get; set; } = "";
     public bool Fade { get; set; } = true;
     public int Duration { get; set; } = 420;
-    public bool Guard { get; set; } = true;
     public bool HideZoomSelectionHints { get; set; } = true;
     public bool MinimizePanel { get; set; } = false;
     public uint HotkeyModifiers { get; set; }
@@ -56,9 +56,21 @@ internal static class Rules
     public static bool IsSelectionHintClass(string name) => name is "ZMonitorNumberIndicator" or "MonitorNumberIndicatorWnd" or "AVMonitorNumberIndicatorWnd";
     public static Source Toggle(Source chosen, Source visible) =>
         (chosen == Source.None ? visible : chosen) == Source.Library ? Source.Zoom : Source.Library;
-    public static bool NeedsRepair(Source chosen, bool wantedVisible, bool otherTopmost, bool wantedTopmost, bool wantedAbove) =>
-        chosen != Source.None && wantedVisible && (otherTopmost || !wantedTopmost || !wantedAbove);
+    public static bool NeedsRepair(Source chosen, bool wantedVisible, bool wantedTopmost, bool covered) =>
+        chosen != Source.None && wantedVisible && (!wantedTopmost || covered);
+    public static bool IsCovered(nint selected, Rectangle display, IEnumerable<LayerWindow> windows)
+    {
+        foreach (var window in windows)
+        {
+            if (window.Handle == selected) return false;
+            if (window.Rendered && window.Bounds.IntersectsWith(display)) return true;
+        }
+        return false;
+    }
+    public static Source DuringSharing(Source requested, bool locked) => locked ? Source.Library : requested;
     public static bool IsValidHotkey(uint modifiers, uint key) =>
         key != 0 && key is not (16 or 17 or 18 or 91 or 92) && (modifiers & 1) + (modifiers & 2) + (modifiers & 4) != 0 && (modifiers & 8) == 0;
     public static double Ease(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 }
+
+internal readonly record struct LayerWindow(nint Handle, Rectangle Bounds, bool Rendered);

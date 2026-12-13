@@ -4,7 +4,10 @@ internal sealed class LayerController : IDisposable
 {
     readonly bool demo;
     readonly Dictionary<nint, (Target Target, bool Topmost)> originals = new();
+    readonly SharingGuard sharing = new();
+    public bool ZoomLocked => !demo && sharing.Locked;
     public Source Selected { get; private set; }
+    public bool Confirmed { get; private set; }
     public Pair Pair { get; private set; } = new(null, null, L.T("Wyszukuję dodatkowe okna…"));
     public Screen? Screen { get; private set; }
     public string Message { get; private set; } = "";
@@ -14,15 +17,27 @@ internal sealed class LayerController : IDisposable
     {
         Screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary && s.DeviceName == settings.Monitor)
             ?? (settings.Monitor == "" ? System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null);
-        Pair = Finder.Find(Screen, demo);
+        var windows = Native.Windows();
+        if (!demo) sharing.Scan(windows);
+        Pair = Finder.Find(Screen, demo, windows);
         Message = Pair.Message;
+        if (ZoomLocked)
+        {
+            if (Pair.Library is Target library && Screen != null && library.Safe(Screen, demo) && Native.IsWindowVisible(library.Handle) && !Native.IsIconic(library.Handle))
+            {
+                if (Selected != Source.Library) { Selected = Source.Library; Apply(); }
+            }
+            else if (Selected == Source.Zoom) Release();
+        }
     }
     public bool CanSelect(Source source, out string error)
     {
-        var wanted = Pair.Get(source); var other = Pair.Other(source);
-        if (Screen == null || wanted == null || other == null) { error = Pair.Message; return false; }
-        if (!wanted.Safe(Screen, demo) || !other.Safe(Screen, demo)) { error = L.T("Układ okien się zmienił. Sprawdź drugi monitor i spróbuj ponownie."); return false; }
-        if (!Native.IsWindowVisible(wanted.Handle) || Native.IsIconic(wanted.Handle)) { error = L.T("Wybrane okno jest ukryte lub zminimalizowane. Przywróć je na drugim monitorze."); return false; }
+        if (!demo) sharing.Scan(Native.Windows());
+        if (source == Source.Zoom && ZoomLocked) { error = L.T("Podczas udostępniania Zoom jest zablokowany. Na ekranie prezentacji pozostaje JW Library."); return false; }
+        var wanted = Pair.Get(source);
+        if (Screen == null || wanted == null) { error = Pair.Message; return false; }
+        if (!wanted.Safe(Screen, demo)) { error = L.T("Układ okien się zmienił. Sprawdź drugi monitor i spróbuj ponownie."); return false; }
+        if (!Native.IsWindowVisible(wanted.Handle) || Native.IsIconic(wanted.Handle) || Native.Cloaked(wanted.Handle)) { error = L.T("Wybrane okno jest ukryte lub zminimalizowane. Przywróć je na drugim monitorze."); return false; }
         error = ""; return true;
     }
     public Source VisibleSource()
@@ -45,27 +60,33 @@ internal sealed class LayerController : IDisposable
     }
     bool Apply()
     {
-        if (Screen == null || Pair.Get(Selected) is not Target wanted || Pair.Other(Selected) is not Target other) return false;
-        if (!wanted.Safe(Screen, demo) || !other.Safe(Screen, demo)) return false;
-        Remember(wanted); Remember(other);
-        bool ok = Native.Layer(other.Handle, false) && Native.Layer(wanted.Handle, true);
+        if (Screen == null || Pair.Get(Selected) is not Target wanted || !wanted.Safe(Screen, demo)) return false;
+        Remember(wanted);
+        bool otherOk = true;
+        if (Pair.Other(Selected) is Target other && other.Safe(Screen, demo))
+        { Remember(other); otherOk = Native.Layer(other.Handle, false); }
+        Confirmed = false;
+        bool ok = Native.Raise(wanted.Handle) && otherOk;
         Message = ok ? (Selected == Source.Library ? L.T("Na wierzchu: JW Library") : L.T("Na wierzchu: Zoom")) : L.T("Windows nie pozwolił zmienić warstwy okna. Sprawdź, czy obie aplikacje działają bez uprawnień administratora.");
         return ok;
     }
-    public void Guard(Settings settings)
+    public void Guard()
     {
-        if (Paused || !settings.Guard || Selected == Source.None || Screen == null) return;
-        var wanted = Pair.Get(Selected); var other = Pair.Other(Selected);
-        if (wanted == null || other == null || !wanted.Safe(Screen, demo) || !other.Safe(Screen, demo)) return;
+        Confirmed = false;
+        if (Paused || Selected == Source.None || Screen == null) return;
+        var wanted = Pair.Get(Selected);
+        if (wanted == null || !wanted.Safe(Screen, demo)) return;
         var order = Native.Windows();
-        bool visible = Native.IsWindowVisible(wanted.Handle) && !Native.IsIconic(wanted.Handle);
-        bool above = order.IndexOf(wanted.Handle) < order.IndexOf(other.Handle);
-        if (Rules.NeedsRepair(Selected, visible, Native.Topmost(other.Handle), Native.Topmost(wanted.Handle), above)) Apply();
+        bool visible = Native.IsWindowVisible(wanted.Handle) && !Native.IsIconic(wanted.Handle) && !Native.Cloaked(wanted.Handle);
+        bool covered = Rules.IsCovered(wanted.Handle, Screen.Bounds, Native.Layers(order, Screen.Bounds));
+        if (Rules.NeedsRepair(Selected, visible, Native.Topmost(wanted.Handle), covered)) Apply();
+        Confirmed = visible && Native.Topmost(wanted.Handle) && !Rules.IsCovered(wanted.Handle, Screen.Bounds, Native.Layers(Native.Windows(), Screen.Bounds));
         if (!visible) Message = L.T("Wybrane okno zostało zminimalizowane lub ukryte. Przywróć je, aby było widoczne.");
+        else if (!Confirmed) Message = L.T("Wysuwam wybrane okno…");
     }
     public void Release()
     {
-        Selected = Source.None;
+        Selected = Source.None; Confirmed = false;
         foreach (var item in originals.Values)
         {
             if (!item.Target.Alive || (item.Target.Source == Source.Zoom && Native.HasChild(item.Target.Handle, "ZPControlPanelClass"))) continue;

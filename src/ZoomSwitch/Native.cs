@@ -16,6 +16,7 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern bool IsWindow(nint hwnd);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] internal static extern bool IsIconic(nint hwnd);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
     [DllImport("gdi32.dll")] internal static extern nint CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("user32.dll")] internal static extern int GetWindowRgn(nint hwnd, nint region);
     [DllImport("user32.dll")] internal static extern int SetWindowRgn(nint hwnd, nint region, bool redraw);
@@ -33,6 +34,16 @@ internal static class Native
     internal static string Title(nint h) { var s = new StringBuilder(512); GetWindowText(h, s, s.Capacity); return s.ToString(); }
     internal static Rectangle Bounds(nint h) => GetWindowRect(h, out var r) ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
     internal static bool Topmost(nint h) => (GetStyle(h, -20) & 8) != 0;
+    internal static bool Cloaked(nint h) => DwmGetWindowAttribute(h, 14, out int value, sizeof(int)) == 0 && value != 0;
+    internal static IEnumerable<LayerWindow> Layers(IEnumerable<nint> windows, Rectangle display)
+    {
+        foreach (nint h in windows)
+        {
+            var bounds = Bounds(h);
+            bool rendered = bounds.IntersectsWith(display) && IsWindowVisible(h) && !IsIconic(h) && !Cloaked(h) && !EmptyRegion(h);
+            yield return new(h, bounds, rendered);
+        }
+    }
     internal static bool EmptyRegion(nint h)
     {
         nint region = CreateRectRgn(0, 0, 0, 0);
@@ -60,7 +71,9 @@ internal static class Native
         var r = Bounds(h); return r.Width > 100 && r.Height > 100 && monitor.Bounds.Contains(r.Left + r.Width / 2, r.Top + r.Height / 2);
     }
     // Deliberately only changes Z order. No moving, resizing, activating, hiding or minimizing.
-    internal static bool Layer(nint h, bool topmost) => SetWindowPos(h, topmost ? new nint(-1) : new nint(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x4000);
+    const uint LayerFlags = 0x0001 | 0x0002 | 0x0010 | 0x0200 | 0x0400 | 0x4000;
+    internal static bool Layer(nint h, bool topmost) => SetWindowPos(h, topmost ? new nint(-1) : new nint(-2), 0, 0, 0, 0, LayerFlags);
+    internal static bool Raise(nint h) => Layer(h, true) && SetWindowPos(h, 0, 0, 0, 0, 0, LayerFlags);
 }
 
 internal sealed record Target(nint Handle, uint Pid, string Class, Source Source)
@@ -87,10 +100,10 @@ internal sealed record Pair(Target? Library, Target? Zoom, string Message)
 
 internal static class Finder
 {
-    internal static Pair Find(Screen? screen, bool demo)
+    internal static Pair Find(Screen? screen, bool demo, List<nint>? windows = null)
     {
         if (screen == null) return new(null, null, L.T("Podłącz drugi monitor i wybierz go w ustawieniach."));
-        var all = Native.Windows();
+        var all = windows ?? Native.Windows();
         var zoom = new List<nint>(); var library = new List<nint>();
         if (demo)
         {
