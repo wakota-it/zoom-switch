@@ -1,0 +1,35 @@
+name: Build portable Windows app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Build, test and package
+        shell: pwsh
+        run: ./build.ps1
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoom-switch-windows-x64-portable
+          path: |
+            outputs/releases/*.zip
+            outputs/releases/*.sha256
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,21 @@
+# Build output and local tooling
+**/bin/
+**/obj/
+/outputs/
+/work/
+/.vs/
+/.idea/
+*.user
+*.suo
+*.pdb
+
+# Portable user preferences and credentials
+ustawienia.json
+ustawienia.json.tmp
+.env
+.env.*
+!.env.example
+
+# Generated release packages
+*.zip
+*.exe

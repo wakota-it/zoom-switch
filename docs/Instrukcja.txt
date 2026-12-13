@@ -1,0 +1,51 @@
+PRZEŁĄCZNIK EKRANU 1.1 — PORTABLE
+
+Uruchom PrzelacznikEkranu.exe. Program działa na pasku zadań.
+Nie wymaga instalacji ani osobnego instalowania .NET.
+Ustawienia zapisują się w pliku ustawienia.json obok aplikacji.
+
+1. Główne okna JW Library i Zoom pozostaw na głównym monitorze.
+2. Oba dodatkowe okna umieść na drugim monitorze, na tym samym
+   pulpicie. Pozostaw je widoczne i zmaksymalizowane.
+3. W panelu wybierz JW Library albo Zoom. Program zmienia tylko
+   kolejność warstw dodatkowych okien — nie przenosi ich ani nie
+   zmienia ich rozmiaru.
+4. W Ustawieniach możesz sam wybrać skrót do przełączania,
+   monitor, język i czas płynnego przejścia.
+5. „Zwolnij wybór” wyłącza pilnowanie warstw i przywraca wcześniejsze
+   ustawienia „zawsze na wierzchu”. Zamknięcie programu robi to samo.
+
+JĘZYKI
+Ustawienia → Język aplikacji: Polski / English / Русский.
+Zmiana działa po zapisaniu, bez ponownego uruchamiania programu.
+
+OZNACZENIA ZOOM
+Opcja „Ukryj oznaczenia monitora przy wyborze w Zoom” maskuje numer
+i obwódkę monitora na ekranie prezentacji, gdy otwarte jest okno
+wyboru udostępniania Zoom. Pozostałe oznaczenia na głównym ekranie
+pozostają dostępne do orientacji. Pasek sterowania Zoom i okno
+wyboru treści pozostają dostępne.
+Opcja dotyczy oznaczeń wyboru monitora, nie ramki trwającej transmisji.
+Po wyłączeniu opcji lub zamknięciu programu maskowanie jest cofane.
+
+Wersja Windows x64. Rozpoznawanie dodatkowego okna Zoom sprawdzono
+z Zoom 7.2.5. Jeśli inna wersja zmieni interfejs, program może
+nie rozpoznać dodatkowego okna i pozostawi je bez zmian.
+
+ENGLISH
+Open Settings → Application language → English → Save.
+Keep both secondary application windows maximized on the same display.
+Click JW Library or Zoom to choose which window stays in front.
+You can record your own switching shortcut in Settings.
+Settings are stored beside the portable EXE in ustawienia.json.
+Display-selection markers can be masked on the presentation display;
+this does not hide Zoom's meeting controls or its share picker.
+
+РУССКИЙ
+Откройте настройки → Язык приложения → Русский → Сохранить.
+Оставьте оба дополнительных окна развёрнутыми на одном мониторе.
+Нажмите JW Library или Zoom, чтобы выбрать окно переднего плана.
+Своё сочетание клавиш можно задать в настройках.
+Настройки хранятся рядом с EXE в файле ustawienia.json.
+Метки выбора монитора можно скрыть на экране презентации;
+панель управления Zoom и окно выбора содержимого остаются доступны.
