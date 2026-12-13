@@ -7,9 +7,12 @@
     <Nullable>enable</Nullable>
     <AssemblyName>PrzelacznikEkranu</AssemblyName>
     <RootNamespace>Ekran</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/*.png" />
+  </ItemGroup>
 </Project>

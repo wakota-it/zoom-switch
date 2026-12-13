@@ -1,3 +1,7 @@
+JW Library and Zoom icons were supplied by the user for identifying the
+corresponding applications. These names and marks belong to their respective
+owners; this project is not affiliated with or endorsed by those owners.
+
 Zoom secondary-window recognition uses class names and the control-panel
 distinction documented by the MIT-licensed Displayed App Switcher project:
 https://github.com/viaart/DisplayedAppSwitcher/tree/v1.7.3

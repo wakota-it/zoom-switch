@@ -1,4 +1,4 @@
-PRZEŁĄCZNIK ZOOM 1.1.1 — PORTABLE
+PRZEŁĄCZNIK ZOOM 1.1.2 — PORTABLE
 
 Uruchom PrzelacznikEkranu.exe. Program działa na pasku zadań.
 Nie wymaga instalacji ani osobnego instalowania .NET.
@@ -12,11 +12,12 @@ Ustawienia zapisują się w pliku ustawienia.json obok aplikacji.
    zmienia ich rozmiaru.
 4. Kliknij zębatkę po prawej stronie nagłówka. W ustawieniach wybierz skrót do przełączania,
    monitor, język i czas płynnego przejścia.
-5. „Zwolnij wybór” wyłącza pilnowanie warstw i przywraca wcześniejsze
-   ustawienia „zawsze na wierzchu”. Zamknięcie programu robi to samo.
+5. Kliknij ponownie zaznaczony kafelek, aby odznaczyć aplikację,
+   wyłączyć pilnowanie i przywrócić wcześniejsze ustawienia
+   „zawsze na wierzchu”. Zamknięcie programu robi to samo.
 
 JĘZYKI
-Ustawienia → Język aplikacji: Polski / English / Русский.
+Ustawienia → Język aplikacji: Polski / English / Русский / Lietuvių.
 Zmiana działa po zapisaniu, bez ponownego uruchamiania programu.
 
 OZNACZENIA ZOOM
@@ -36,6 +37,7 @@ ENGLISH
 Open Settings → Application language → English → Save.
 Keep both secondary application windows maximized on the same display.
 Click JW Library or Zoom to choose which window stays in front.
+Click the selected tile again to release the selection.
 You can record your own switching shortcut in Settings.
 Settings are stored beside the portable EXE in ustawienia.json.
 Display-selection markers can be masked on the presentation display;
@@ -45,7 +47,16 @@ this does not hide Zoom's meeting controls or its share picker.
 Откройте настройки → Язык приложения → Русский → Сохранить.
 Оставьте оба дополнительных окна развёрнутыми на одном мониторе.
 Нажмите JW Library или Zoom, чтобы выбрать окно переднего плана.
+Повторное нажатие на выбранную плитку отменяет выбор.
 Своё сочетание клавиш можно задать в настройках.
 Настройки хранятся рядом с EXE в файле ustawienia.json.
 Метки выбора монитора можно скрыть на экране презентации;
 панель управления Zoom и окно выбора содержимого остаются доступны.
+
+LIETUVIŲ
+Spustelėkite krumpliaratį → Programos kalba → Lietuvių → Išsaugoti.
+Abu papildomus langus išdidinkite tame pačiame monitoriuje.
+Spustelėkite JW Library arba Zoom, kad pasirinktumėte langą viršuje.
+Dar kartą spustelėkite pasirinktą kortelę, kad atšauktumėte pasirinkimą.
+Nustatymuose galite pasirinkti savo perjungimo klavišų derinį.
+Nustatymai saugomi šalia EXE failo, faile ustawienia.json.

@@ -42,11 +42,17 @@ internal sealed class SourceButton : Button
     public Color Accent { get; }
     public string Caption { get; }
     public string Detail { get; }
+    readonly Bitmap appImage;
+    readonly Rectangle imageCrop;
     bool hover;
     readonly Font captionFont = Theme.Font(13, FontStyle.Bold), detailFont = Theme.Font(9);
     public SourceButton(string caption, string detail, Color accent, Rectangle bounds)
     {
         Caption = caption; Detail = detail; Accent = accent; Bounds = bounds;
+        string asset = caption == "JW Library" ? "JwLibrary.png" : "Zoom.png";
+        using (var stream = typeof(SourceButton).Assembly.GetManifestResourceStream("Ekran.Assets." + asset)!)
+        using (var original = Image.FromStream(stream)) appImage = new Bitmap(original);
+        imageCrop = caption == "JW Library" ? new(18, 13, 80, 80) : new(21, 11, 80, 80);
         Text = caption; AccessibleName = L.T("Pokaż ") + caption; TabStop = true; Cursor = Cursors.Hand;
         FlatStyle = FlatStyle.Flat; Font = Theme.Font(13, FontStyle.Bold);
         MouseEnter += (_, _) => { hover = true; Invalidate(); }; MouseLeave += (_, _) => { hover = false; Invalidate(); };
@@ -62,14 +68,21 @@ internal sealed class SourceButton : Button
         using var border = new Pen(Chosen ? Accent : Color.FromArgb(52, 62, 80), Chosen ? 2 : 1);
         g.FillPath(fill, path); g.DrawPath(border, path);
         using var accent = new SolidBrush(Accent);
-        g.FillRectangle(accent, 22, 24, 24, 18);
-        using var inset = new SolidBrush(Theme.Surface); g.FillRectangle(inset, 25, 27, 18, 12);
+        var imageState = g.Save();
+        var imageBounds = new Rectangle(22, 20, 32, 32);
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        if (Caption == "Zoom")
+        {
+            using var circle = new GraphicsPath(); circle.AddEllipse(imageBounds); g.SetClip(circle);
+        }
+        g.DrawImage(appImage, imageBounds, imageCrop, GraphicsUnit.Pixel);
+        g.Restore(imageState);
         if (Chosen) { g.FillEllipse(accent, Width - 32, 24, 9, 9); }
         TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(19, 62, Width - 34, 30), Theme.Text, TextFormatFlags.Left);
         TextRenderer.DrawText(g, L.T(Detail), detailFont, new Rectangle(20, 96, Width - 30, 25), Theme.Muted, TextFormatFlags.Left);
         if (Focused) { using var focus = new Pen(Accent) { DashStyle = DashStyle.Dot }; g.DrawRectangle(focus, 8, 8, Width - 17, Height - 17); }
     }
-    protected override void Dispose(bool disposing) { if (disposing) { captionFont.Dispose(); detailFont.Dispose(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { captionFont.Dispose(); detailFont.Dispose(); appImage.Dispose(); } base.Dispose(disposing); }
 }
 
 internal sealed class SettingsButton : Button
@@ -128,7 +141,7 @@ internal sealed class MainForm : Form
         Text = demo ? L.T("Przełącznik Zoom — podgląd testowy") : L.T("Przełącznik Zoom");
         Icon = Theme.Icon(); BackColor = Theme.Bg; ForeColor = Theme.Text;
         Font = Theme.Font(10); AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new(488, 460); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+        ClientSize = new(488, 424); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;
         var work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1200, 800);
         Location = new(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
@@ -141,13 +154,11 @@ internal sealed class MainForm : Form
         library = new("JW Library", L.T("Materiały i multimedia"), Theme.Purple, new(26, 144, 210, 135));
         zoom = new("Zoom", L.T("Obraz ze spotkania"), Theme.Cyan, new(252, 144, 210, 135));
         Controls.Add(library); Controls.Add(zoom);
-        library.Click += async (_, _) => await Switch(Source.Library);
-        zoom.Click += async (_, _) => await Switch(Source.Zoom);
+        library.Click += async (_, _) => await Choose(Source.Library);
+        zoom.Click += async (_, _) => await Choose(Source.Zoom);
         state = Theme.Label(L.T("Wybierz okno, które ma być na wierzchu"), 26, 298, 436, 24, 10, Theme.Text, FontStyle.Bold); Controls.Add(state);
         hint = Theme.Label("", 26, 328, 436, 45, 9, Theme.Muted); Controls.Add(hint);
-        shortcut = Theme.Label("", 26, 419, 278, 25, 9, Theme.Muted); Controls.Add(shortcut);
-        var release = new LinkLabel { Text = L.T("Zwolnij wybór"), Location = new(26, 381), AutoSize = true, Padding = new(0, 3, 0, 5), Font = Theme.Font(9), LinkColor = Theme.Muted, ActiveLinkColor = Theme.Cyan };
-        Controls.Add(release); release.LinkClicked += (_, _) => { pending = null; controller.Release(); notice = null; RefreshState(); };
+        shortcut = Theme.Label("", 26, 381, 436, 25, 9, Theme.Muted); Controls.Add(shortcut);
         winEvent = (_, _, hwnd, obj, _, _, _) =>
         {
             if (obj != 0 || ending || hwnd == Handle || !IsHandleCreated) return;
@@ -193,6 +204,16 @@ internal sealed class MainForm : Form
         }
         catch (Exception e) { notice = L.T("Nie udało się odczytać okien: ") + e.Message; hint.Text = notice; }
         finally { refreshing = false; }
+    }
+
+    async Task Choose(Source source)
+    {
+        if (!switching && controller.Selected == source)
+        {
+            pending = null; controller.Release(); notice = null; RefreshState();
+            return;
+        }
+        await Switch(source);
     }
 
     async Task Switch(Source source)
@@ -322,9 +343,9 @@ internal sealed class SettingsForm : Form
         };
         foreach (Control control in Controls) control.Top += 72;
         Controls.Add(Theme.Label(L.T("Język aplikacji"), 25, 25, 222, 29, 11, Theme.Text, FontStyle.Bold));
-        languages = new ComboBox { Location = new(260, 22), Size = new(198, 29), DropDownStyle = ComboBoxStyle.DropDownList, Font = Theme.Font(10), AccessibleName = "Language / Język / Язык" };
-        languages.Items.AddRange(new object[] { new LanguageOption("pl", "Polski"), new LanguageOption("en", "English"), new LanguageOption("ru", "Русский") });
-        languages.SelectedIndex = value.Language == "en" ? 1 : value.Language == "ru" ? 2 : 0;
+        languages = new ComboBox { Location = new(260, 22), Size = new(198, 29), DropDownStyle = ComboBoxStyle.DropDownList, Font = Theme.Font(10), AccessibleName = "Language / Język / Язык / Kalba" };
+        languages.Items.AddRange(new object[] { new LanguageOption("pl", "Polski"), new LanguageOption("en", "English"), new LanguageOption("ru", "Русский"), new LanguageOption("lt", "Lietuvių") });
+        languages.SelectedIndex = value.Language == "en" ? 1 : value.Language == "ru" ? 2 : value.Language == "lt" ? 3 : 0;
         Controls.Add(languages);
     }
     CheckBox Check(string text, int y, bool value)

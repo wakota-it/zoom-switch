@@ -33,23 +33,25 @@ internal static class Tests
             Check(!Rules.IsSelectionHintClass("ZPShareEntranceClass"), "never hide share picker");
             Check(!Rules.IsSelectionHintClass("ZPFloatToolbarClass"), "never hide share controls");
             Check(!Rules.IsSelectionHintClass("ZPContentViewWndClass"), "never hide shared content");
-            foreach (var language in new[] { "pl", "en", "ru" })
+            foreach (var language in new[] { "pl", "en", "ru", "lt" })
             {
                 L.Set(language);
                 Check(L.Language == language, "supported language selected");
                 foreach (var item in L.Catalog)
                 {
-                    var expected = language == "en" ? item.Value.En : language == "ru" ? item.Value.Ru : item.Key;
+                    var expected = language == "en" ? item.Value.En : language == "ru" ? item.Value.Ru : language == "lt" ? L.Lithuanian[item.Key] : item.Key;
                     Check(!string.IsNullOrWhiteSpace(expected) && L.T(item.Key) == expected, "catalog coverage");
                 }
             }
-            L.Set("en"); Check(L.T("Отменить выбор") == "Release selection", "open panel can change from Russian to English");
-            L.Set("ru"); Check(L.T("Release selection") == "Отменить выбор", "open panel can change from English to Russian");
+            L.Set("en"); Check(L.T("Настройки") == "Settings", "open panel can change from Russian to English");
+            L.Set("ru"); Check(L.T("Settings") == "Настройки", "open panel can change from English to Russian");
+            L.Set("lt"); Check(L.T("Settings") == "Nustatymai", "open panel can change to Lithuanian");
+            L.Set("en"); Check(L.T("Nustatymai") == "Settings", "open panel can change from Lithuanian");
             L.Set("unsupported"); Check(L.Language == "pl", "invalid language falls back to Polish");
             var oldSettings = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"HotkeyKey\":65,\"HotkeyModifiers\":3}")!;
             Check(oldSettings.Language == "pl" && oldSettings.HotkeyKey == 65, "older user settings remain compatible");
-            var roundTrip = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "ru", HotkeyKey = 66, HotkeyModifiers = 2 }))!;
-            Check(roundTrip.Language == "ru" && roundTrip.HotkeyKey == 66, "language and user shortcut persist together");
+            var roundTrip = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "lt", HotkeyKey = 66, HotkeyModifiers = 2 }))!;
+            Check(roundTrip.Language == "lt" && roundTrip.HotkeyKey == 66, "language and user shortcut persist together");
             L.Set("pl");
             Console.WriteLine($"PASS: {count} checks. No external windows were read or changed."); return 0;
         }

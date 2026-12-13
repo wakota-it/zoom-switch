@@ -1,6 +1,6 @@
 namespace Ekran;
 
-internal static class L
+internal static partial class L
 {
     public static string Language { get; private set; } = "pl";
     internal static readonly Dictionary<string, (string En, string Ru)> Catalog = new()
@@ -17,7 +17,6 @@ internal static class L
         ["Pokaż "] = ("Show ", "Показать "),
         ["Wybierz okno, które ma być na wierzchu"] = ("Choose the window to keep in front", "Выберите окно переднего плана"),
         ["Ustawienia"] = ("Settings", "Настройки"),
-        ["Zwolnij wybór"] = ("Release selection", "Отменить выбор"),
         ["Skrót: "] = ("Shortcut: ", "Сочетание: "),
         ["Nie ustawiono"] = ("Not set", "Не задано"),
         ["Spacja"] = ("Space", "Пробел"),
@@ -68,14 +67,15 @@ internal static class L
     {
         var result = new Dictionary<string, string>();
         foreach (var item in Catalog) { result.TryAdd(item.Value.En, item.Key); result.TryAdd(item.Value.Ru, item.Key); }
+        foreach (var item in Lithuanian) result.TryAdd(item.Value, item.Key);
         return result;
     }
-    public static void Set(string? language) => Language = language is "en" or "ru" ? language : "pl";
+    public static void Set(string? language) => Language = language is "en" or "ru" or "lt" ? language : "pl";
     public static string T(string key)
     {
         if (!Catalog.TryGetValue(key, out var values))
         { if (!Reverse.TryGetValue(key, out var original)) return key; key = original; values = Catalog[key]; }
-        return Language == "en" ? values.En : Language == "ru" ? values.Ru : key;
+        return Language == "en" ? values.En : Language == "ru" ? values.Ru : Language == "lt" ? Lithuanian.GetValueOrDefault(key, key) : key;
     }
     public static void Refresh(Control root)
     {

@@ -40,6 +40,7 @@ try {
     $sourceFolder = Join-Path $package 'zrodla'
     New-Item -ItemType Directory -Path $sourceFolder -Force | Out-Null
     Get-ChildItem -LiteralPath (Split-Path $project) -File | Where-Object { $_.Extension -in '.cs', '.csproj', '.ico', '.manifest' } | Copy-Item -Destination $sourceFolder
+    Copy-Item -LiteralPath (Join-Path (Split-Path $project) 'Assets') -Destination $sourceFolder -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NuGet.Config') -Destination $sourceFolder
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'THIRD-PARTY-NOTICES.txt') -Destination $sourceFolder
     Compress-Archive -LiteralPath $package -DestinationPath $archive -Force
