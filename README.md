@@ -1,4 +1,4 @@
-# Zoom Switch — Przełącznik ekranu
+# Zoom Switch — Przełącznik Zoom
 
 Portable aplikacja Windows, która przełącza kolejność dwóch dodatkowych okien: JW Library i Zoom. Główne okna aplikacji pozostają dostępne na pierwszym monitorze. Wybrane dodatkowe okno pozostaje na wierzchu na monitorze prezentacji, również po zakończeniu udostępniania w Zoom.
 
@@ -8,7 +8,7 @@ Portable aplikacja Windows, która przełącza kolejność dwóch dodatkowych ok
 2. Dodatkowe okna Zoom i JW Library umieść na tym samym drugim monitorze i tym samym pulpicie. Pozostaw je widoczne i zmaksymalizowane.
 3. Uruchom `PrzelacznikEkranu.exe`. Panel działa jak zwykła aplikacja na pasku zadań.
 4. Kliknij **JW Library** albo **Zoom**, aby wybrać okno na wierzchu.
-5. W ustawieniach wybierz monitor, własny skrót klawiaturowy, język i czas przejścia przez czerń.
+5. Kliknij zębatkę po prawej stronie nagłówka, aby otworzyć ustawienia monitora, własnego skrótu klawiaturowego, języka i czasu przejścia przez czerń.
 
 **Zwolnij wybór** przywraca wcześniejsze ustawienia „zawsze na wierzchu”. Zamknięcie programu robi to samo. Program nie przenosi ani nie zmienia rozmiaru okien aplikacji. Skrót jest domyślnie wyłączony; użytkownik ustawia go sam.
 

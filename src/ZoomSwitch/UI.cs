@@ -72,6 +72,37 @@ internal sealed class SourceButton : Button
     protected override void Dispose(bool disposing) { if (disposing) { captionFont.Dispose(); detailFont.Dispose(); } base.Dispose(disposing); }
 }
 
+internal sealed class SettingsButton : Button
+{
+    public SettingsButton()
+    {
+        FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
+        BackColor = Theme.Bg; ForeColor = Theme.Muted;
+        FlatAppearance.MouseOverBackColor = Theme.Surface;
+        FlatAppearance.MouseDownBackColor = Color.FromArgb(37, 45, 61);
+        Cursor = Cursors.Hand; AccessibleName = L.T("Ustawienia");
+        SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+        float cx = Width / 2f, cy = Height / 2f, radius = Math.Min(Width, Height) * 0.27f;
+        var teeth = new PointF[32];
+        for (int i = 0; i < teeth.Length; i++)
+        {
+            double angle = (i - 0.5) * Math.PI / 16;
+            float r = radius * (i % 4 is 0 or 3 ? 0.76f : 1f);
+            teeth[i] = new(cx + r * (float)Math.Cos(angle), cy + r * (float)Math.Sin(angle));
+        }
+        using var gear = new GraphicsPath(FillMode.Alternate);
+        gear.AddPolygon(teeth);
+        float hole = radius * 0.35f;
+        gear.AddEllipse(cx - hole, cy - hole, hole * 2, hole * 2);
+        using var fill = new SolidBrush(ForeColor); g.FillPath(fill, gear);
+    }
+}
+
 internal sealed class MainForm : Form
 {
     Settings settings = Settings.Load();
@@ -80,6 +111,8 @@ internal sealed class MainForm : Form
     readonly SelectionHints selectionHints = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 500 };
     readonly SourceButton library, zoom;
+    readonly SettingsButton options;
+    readonly ToolTip tooltips = new();
     readonly Label state, hint, shortcut, monitorLabel;
     readonly List<Form> demoWindows = new();
     bool switching, ending, refreshing, hotkeyRegistered;
@@ -92,14 +125,17 @@ internal sealed class MainForm : Form
     {
         this.demo = demo; controller = new(demo);
         L.Set(settings.Language);
-        Text = demo ? L.T("Przełącznik ekranu — podgląd testowy") : L.T("Przełącznik ekranu");
+        Text = demo ? L.T("Przełącznik Zoom — podgląd testowy") : L.T("Przełącznik Zoom");
         Icon = Theme.Icon(); BackColor = Theme.Bg; ForeColor = Theme.Text;
         Font = Theme.Font(10); AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new(488, 460); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.Manual;
         var work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1200, 800);
         Location = new(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
-        Controls.Add(Theme.Label(L.T("PRZEŁĄCZNIK EKRANU"), 26, 22, 330, 23, 9, Theme.Muted, FontStyle.Bold));
+        Controls.Add(Theme.Label(L.T("PRZEŁĄCZNIK ZOOM"), 26, 22, 390, 23, 9, Theme.Muted, FontStyle.Bold));
+        options = new SettingsButton { Location = new(422, 13), Size = new(40, 40), TabIndex = 0 };
+        Controls.Add(options); tooltips.SetToolTip(options, L.T("Ustawienia"));
+        options.Click += (_, _) => OpenSettings();
         Controls.Add(Theme.Label(L.T("Co pokazać?"), 24, 52, 430, 47, 25, Theme.Text, FontStyle.Bold));
         monitorLabel = Theme.Label(L.T("Wyszukuję drugi monitor…"), 26, 104, 435, 24, 10, Theme.Muted); Controls.Add(monitorLabel);
         library = new("JW Library", L.T("Materiały i multimedia"), Theme.Purple, new(26, 144, 210, 135));
@@ -110,8 +146,6 @@ internal sealed class MainForm : Form
         state = Theme.Label(L.T("Wybierz okno, które ma być na wierzchu"), 26, 298, 436, 24, 10, Theme.Text, FontStyle.Bold); Controls.Add(state);
         hint = Theme.Label("", 26, 328, 436, 45, 9, Theme.Muted); Controls.Add(hint);
         shortcut = Theme.Label("", 26, 419, 278, 25, 9, Theme.Muted); Controls.Add(shortcut);
-        var options = Theme.Button(L.T("Ustawienia"), 345, 411, 117, 33); Controls.Add(options);
-        options.Click += (_, _) => OpenSettings();
         var release = new LinkLabel { Text = L.T("Zwolnij wybór"), Location = new(26, 381), AutoSize = true, Padding = new(0, 3, 0, 5), Font = Theme.Font(9), LinkColor = Theme.Muted, ActiveLinkColor = Theme.Cyan };
         Controls.Add(release); release.LinkClicked += (_, _) => { pending = null; controller.Release(); notice = null; RefreshState(); };
         winEvent = (_, _, hwnd, obj, _, _, _) =>
@@ -132,7 +166,7 @@ internal sealed class MainForm : Form
         FormClosing += (_, e) =>
         {
             ending = true; timer.Stop(); foreach (nint h in hooks) Native.UnhookWinEvent(h); hooks.Clear();
-            Native.UnregisterHotKey(Handle, 1); controller.Dispose(); selectionHints.Dispose();
+            Native.UnregisterHotKey(Handle, 1); controller.Dispose(); selectionHints.Dispose(); tooltips.Dispose();
             foreach (var window in demoWindows) window.Close();
         };
     }
@@ -150,7 +184,9 @@ internal sealed class MainForm : Form
             library.Invalidate(); zoom.Invalidate();
             state.Text = controller.Selected switch { Source.Library => L.T("●  Na wierzchu: JW Library"), Source.Zoom => L.T("●  Na wierzchu: Zoom"), _ => L.T("Wybierz okno, które ma być na wierzchu") };
             state.ForeColor = controller.Selected == Source.Zoom ? Theme.Cyan : controller.Selected == Source.Library ? Theme.Purple : Theme.Text;
-            hint.Text = notice ?? (controller.Selected != Source.None && controller.Pair.Library != null && controller.Pair.Zoom != null && settings.Guard ? L.T("Twój wybór jest pilnowany, także po udostępnianiu.") : controller.Message);
+            bool ready = controller.Selected != Source.None && controller.Pair.Library != null && controller.Pair.Zoom != null &&
+                (controller.Message == controller.Pair.Message || controller.Message == L.T("Na wierzchu: JW Library") || controller.Message == L.T("Na wierzchu: Zoom"));
+            hint.Text = notice ?? (ready ? "" : controller.Message);
             if (notice == null && selectionHints.HiddenCount > 0) hint.Text = L.T("Ukryto oznaczenia monitora Zoom.");
             shortcut.Text = L.T("Skrót: ") + Theme.Hotkey(settings.HotkeyModifiers, settings.HotkeyKey);
             if (!hotkeyRegistered && settings.HotkeyKey != 0) shortcut.Text += L.T(" (zajęty)");
@@ -190,6 +226,7 @@ internal sealed class MainForm : Form
             if (settings.Monitor != dialog.Result.Monitor) controller.Release();
             settings = dialog.Result;
             L.Set(settings.Language); L.Refresh(this);
+            tooltips.SetToolTip(options, L.T("Ustawienia"));
             library.AccessibleName = L.T("Pokaż ") + library.Caption;
             zoom.AccessibleName = L.T("Pokaż ") + zoom.Caption;
             try { settings.Save(); notice = null; }

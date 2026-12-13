@@ -1,4 +1,4 @@
-PRZEŁĄCZNIK EKRANU 1.1 — PORTABLE
+PRZEŁĄCZNIK ZOOM 1.1.1 — PORTABLE
 
 Uruchom PrzelacznikEkranu.exe. Program działa na pasku zadań.
 Nie wymaga instalacji ani osobnego instalowania .NET.
@@ -10,7 +10,7 @@ Ustawienia zapisują się w pliku ustawienia.json obok aplikacji.
 3. W panelu wybierz JW Library albo Zoom. Program zmienia tylko
    kolejność warstw dodatkowych okien — nie przenosi ich ani nie
    zmienia ich rozmiaru.
-4. W Ustawieniach możesz sam wybrać skrót do przełączania,
+4. Kliknij zębatkę po prawej stronie nagłówka. W ustawieniach wybierz skrót do przełączania,
    monitor, język i czas płynnego przejścia.
 5. „Zwolnij wybór” wyłącza pilnowanie warstw i przywraca wcześniejsze
    ustawienia „zawsze na wierzchu”. Zamknięcie programu robi to samo.

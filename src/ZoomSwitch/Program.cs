@@ -13,7 +13,7 @@ internal static class Program
         using var mutex = new Mutex(true, "Local\\Ekran.Portable.Switcher.1", out bool first);
         if (!first)
         {
-            MessageBox.Show(L.T("Przełącznik ekranu jest już uruchomiony. Otwórz go z paska zadań."), L.T("Przełącznik ekranu"));
+            MessageBox.Show(L.T("Przełącznik Zoom jest już uruchomiony. Otwórz go z paska zadań."), L.T("Przełącznik Zoom"));
             return 0;
         }
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
