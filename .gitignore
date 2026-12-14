@@ -12,6 +12,10 @@
 # Portable user preferences and credentials
 ustawienia.json
 ustawienia.json.tmp
+harmonogram.json
+harmonogram.json.tmp
+czas-startu.txt
+czas-spotkania.txt
 .env
 .env.*
 !.env.example

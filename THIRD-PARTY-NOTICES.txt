@@ -1,6 +1,8 @@
 JW Library and Zoom icons were supplied by the user for identifying the
 corresponding applications. These names and marks belong to their respective
 owners; this project is not affiliated with or endorsed by those owners.
+The Quick Start shortcut composite uses the JW.ORG and Zoom image references
+supplied by the user. It identifies the two applications launched by the shortcut.
 
 Zoom secondary-window recognition uses class names and the control-panel
 distinction documented by the MIT-licensed Displayed App Switcher project:
@@ -9,6 +11,35 @@ https://github.com/viaart/DisplayedAppSwitcher/tree/v1.7.3
 MIT License
 
 Copyright (c) 2024-2026 Anton Veretennikov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+JWMediaFix — fullscreen media-window preparation workflow
+https://github.com/vicentegaete5/JWMediaFix
+Source reviewed: e18d9ab4b3cb4b37ff2c0ebe1ee643e813cddd5b
+Adapted workflow: focus JW during startup, leave exclusive fullscreen by
+double-clicking its media view, move that same view to the selected display,
+then maximize it. No third-party executable is bundled.
+
+MIT License
+
+Copyright (c) 2026 Unnamed250
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

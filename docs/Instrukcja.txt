@@ -1,4 +1,4 @@
-PRZEŁĄCZNIK ZOOM 1.2.0 — PORTABLE
+MANAGER SPOTKANIA 1.4.6 — PORTABLE
 
 Uruchom PrzelacznikEkranu.exe. Program działa na pasku zadań.
 Nie wymaga instalacji ani osobnego instalowania .NET.
@@ -7,7 +7,11 @@ Ustawienia zapisują się w pliku ustawienia.json obok aplikacji.
 1. Główne okna JW Library i Zoom pozostaw na głównym monitorze.
 2. Oba dodatkowe okna umieść na drugim monitorze, na tym samym
    pulpicie. Pozostaw je widoczne i zmaksymalizowane.
-3. W panelu wybierz JW Library albo Zoom. Program zmienia tylko
+   Szybki start przygotowuje drugie okno JW: wychodzi z początkowego
+   trybu pełnoekranowego, przenosi to samo okno na wybrany monitor
+   i dopiero tam je maksymalizuje. Ten etap dotyczy tylko okna prezentacji.
+3. Na początku wybrane jest JW Library. W panelu wybierz JW Library
+   albo Zoom. Samo przełączanie zmienia tylko
    kolejność warstw dodatkowych okien — nie przenosi ich ani nie
    zmienia ich rozmiaru.
 4. Kliknij zębatkę po prawej stronie nagłówka. W ustawieniach wybierz skrót do przełączania,
@@ -29,6 +33,138 @@ Bez ustawionego skrótu jego wiersz nie jest wyświetlany.
 JĘZYKI
 Ustawienia → Język aplikacji: Polski / English / Русский / Lietuvių.
 Zmiana działa po zapisaniu, bez ponownego uruchamiania programu.
+
+PANEL ZAWSZE NA WIERZCHU
+Opcja „Zawsze na wierzchu” w ustawieniach dotyczy samego panelu
+MANAGER SPOTKANIA. Działa po zapisaniu i jest zapamiętywana przy
+kolejnym uruchomieniu. Domyślnie jest wyłączona.
+
+SZYBKI START
+W ustawieniach wybierz zakładkę Start, zaznacz Szybki start i wpisz ID
+głównej konferencji oraz opcjonalny kod dostępu. Zapisanie ustawień
+tworzy na pulpicie skrót MANAGER SPOTKANIA - Szybki start.
+Skrót ma wspólną ikonę z przesłanych znaków JW.ORG oraz Zoom.
+Plik SzybkiStart.ico znajduje się obok EXE; przy uruchomieniu panelu
+program odświeża ikonę swojego skrótu, zachowując jego działanie.
+Skrót najpierw otwiera lub przywraca panel programu, następnie JW
+Library i Zoom. Animowane okno postępu pokazuje bieżącą czynność
+i zawsze pozostaje na wierzchu, niezależnie od ustawienia panelu.
+Tekst jest wyśrodkowany w pionie względem wskaźnika. Okno postępu
+nie ma górnego paska; zamyka się przyciskiem Zamknij na dole.
+Jasna ramka ma subtelną poświatę i silniejszy punkt światła płynnie
+obiegający jej obwód. Po błędzie ruch zatrzymuje się.
+Program pilnuje jego kolejności także ponad formularzem dołączania Zoom,
+bez odbierania aktywności polu wpisywania ID.
+Nie można go minimalizować; po błędzie animacja zatrzymuje się.
+Zoom powinien
+być zalogowany na konto gospodarza tej konferencji.
+JW jest aktywowana bezpośrednio przez Windows; program czeka na gotowe
+okno JW przed uruchomieniem Zoom, aby nie odbierać jej aktywności
+w trakcie tworzenia drugiego widoku.
+Następnie przygotowuje okno prezentacji JW, zawsze przenosząc je
+na wybrany monitor PRZED maksymalizacją. Podczas tego kroku kursor
+może na moment przejść na okno JW; program przywraca jego położenie.
+Drugie okno Zoom także jest maksymalizowane na monitorze prezentacji.
+Po starcie na wierzchu pozostaje JW Library; można to zmienić kafelkiem
+lub własnym skrótem.
+
+Na głównym ekranie pozostają odsłonięte pierwsza kolumna i pierwszy rząd
+ikon pulpitu. JW zaczyna się za nimi, zajmuje 1/3 szerokości ekranu
+i pozostałą wysokość obszaru nad paskiem zadań. Główne okno Zoom zajmuje pozostałe
+miejsce po prawej. Okno startowe Zoom (z przyciskiem Dołącz) jest chowane
+po wejściu do konferencji i ponownie udostępniane przy następnym starcie.
+Po udanym Szybkim starcie panel programu jest przywracany i wysuwany
+nad JW Library, przy jej prawym dolnym rogu. Dalsze utrzymywanie panelu
+na wierzchu zależy od opcji Zawsze na wierzchu.
+Panel pojawia się w tym rogu od razu przy uruchomieniu, także zanim
+JW zostanie otwarta. Początkowa pozycja wynika z docelowego układu JW.
+
+Przed wejściem program zaznacza i sprawdza brak połączenia z audio
+oraz wyłączenie kamery. Gdy nie może tego potwierdzić, nie zatwierdza
+dołączenia. Nie zamyka ani nie zastępuje już trwającej konferencji.
+Szybki start nie wykonuje sekwencji ZACZNIJ SPOTKANIE ani nie zmienia uprawnień
+uczestników. Obsługa przycisku ZACZNIJ SPOTKANIE jest nadal dopracowywana.
+Po przeniesieniu aplikacji zapisz ustawienia, aby odświeżyć skrót.
+Kod dostępu jest zaszyfrowany dla tego konta Windows; na innym koncie
+lub komputerze trzeba wpisać go ponownie.
+
+WIADOMOŚCI NA CZACIE ZOOM
+W Ustawieniach → Wiadomości wybierz język wiadomości. Ustawiasz go
+niezależnie od języka programu i Zoom. Każdy język ma własne teksty.
+Zaznacz osobno powitanie i wiadomość końcową. Domyślnie obie są wyłączone.
+Przycisk „Domyślna” przywraca tekst w danym języku. Zapisz zmiany.
+Program wstawia wyprzedzenie z zakładki Spotkania w miejsce {minuty}
+(np. „5 minut”) lub {min} (np. „5”). To ustawiona liczba minut, również
+przy starcie ręcznym. Przy zerze domyślne powitanie zapowiada start teraz.
+
+W portalu Zoom wybierz Settings → Meeting → In Meeting (Basic) → Meeting chat.
+Włącz czat, a w konferencji pozostaw otwarty czat główny z pustym polem.
+Gdy jest dostępny przycisk czatu, Manager może sam otworzyć panel.
+Jeżeli Zoom wymaga wpisywania tekstu z klawiatury, Manager zamienia
+podziały wierszy i tabulatory na spacje. Nie zmieniaj wtedy aktywnego
+okna ani odbiorcy. Manager sprawdza treść wiadomości przed wysłaniem.
+Powitanie to pierwszy krok startu ręcznego i automatycznego. Wiadomość
+końcowa następuje po przywróceniu zgody na włączanie mikrofonów.
+Żółty wykrzyknik oznacza, że wysyłki nie potwierdzono. Sprawdź czat
+przed ręcznym wysłaniem. Pozostałe kroki są wykonywane dalej.
+Po próbie wysyłki „Spróbuj ponownie” nie ponowi powitania w tej samej
+sesji programu, dopóki nie zakończysz spotkania lub nie zamkniesz konferencji.
+
+POSTĘP SPOTKANIA
+Po potwierdzeniu startu lub o porze automatycznego startu nad panelem
+pojawia się lista sześciu kroków. Przy zakończeniu są trzy kroki.
+Włączenie wiadomości dodaje jeden krok do odpowiedniej listy.
+Bieżący krok ma obracający się znacznik. Zielone znaczniki pokazują
+wykonane kroki. Po sukcesie okno znika samo. Jeśli program przerwie
+pracę, szczegóły znajdziesz w głównym panelu. Listę zamkniesz
+przyciskiem „Zamknij”. Ikona listy na lewo od zębatki pokazuje lub
+ukrywa ostatnią listę w tej sesji programu. Samo otwarcie listy nie
+zmienia ustawień Zoom. Po błędzie wybierz „Spróbuj ponownie” i potwierdź.
+Program ponownie sprawdzi kroki od początku, również po starcie z harmonogramu.
+
+Gdy Zoom pyta o wyciszenie wszystkich bieżących i nowych uczestników,
+Manager sprawdza, czy pole zgody na samodzielne włączanie mikrofonów jest
+odznaczone. W razie potrzeby usuwa zaznaczenie. Jeśli nie potwierdzi
+blokady, nie wybierze „Tak”. Po przerwanym starcie blokada może pozostać
+włączona. Możesz ją zmienić w Narzędziach prowadzącego w Zoom.
+
+PRZYCISK I LICZNIK
+W zakładce Start opcja Sterowanie spotkaniem ukrywa lub pokazuje
+przycisk ZACZNIJ SPOTKANIE. Harmonogram nadal działa po ukryciu przycisku.
+Po uzupełnieniu obu dni i godzin licznik pokazuje pozostałe minuty i sekundy
+tylko w dniu spotkania, od północy do godziny jego rozpoczęcia.
+Wyprzedzenie i wyłączenie automatycznego startu nie zmieniają odliczania.
+
+AUTOMATYCZNY START SPOTKANIA
+W ustawieniach otwórz Spotkania. Wybierz konkretny dzień W tygodniu
+i konkretny dzień W weekend. Uzupełnij obie godziny HH:mm oraz liczbę
+minut wyprzedzenia. Zaznacz Automatyczny start spotkania i zapisz.
+Program wykona ZACZNIJ SPOTKANIE odpowiednio wcześniej, bez dodatkowego
+pytania: włączy Twoją kamerę, mikrofon i audio oraz wyciszy uczestników
+i zablokuje im samodzielne włączanie mikrofonów.
+Program oraz konferencja Zoom muszą być już otwarte.
+Harmonogram nie otwiera nowej konferencji ani nie budzi komputera.
+Terminy korzystają z lokalnego czasu komputera i są sprawdzane co 10 s.
+Po uruchomieniu programu w oknie wyprzedzenia termin może wykonać się
+od razu; po upływie minuty od godziny spotkania nie jest już nadrabiany.
+Każda próba zostaje zapamiętana w harmonogram.json, także po restarcie
+programu. Nie ma ponawiania tej samej próby ani automatycznego kończenia.
+Opcja jest domyślnie wyłączona. Do zapisu aktywnego harmonogramu potrzebne
+są obie poprawne godziny. Błędny plik stanu blokuje automatyczne działanie.
+
+POPRAWKI STARTU I AUDIO
+Przed ustaleniem rozmiaru głównego okna Zoom program otwiera listę
+Uczestnicy oraz Narzędzia prowadzącego. Już otwartych paneli nie zamyka.
+Po ustawieniu okna powiększa listę uczestników, przesuwając podział kolumny
+do granicy przed Zoom AI lub do najmniejszej wysokości dozwolonej przez Zoom.
+Przeciąganie wymaga widocznej granicy między zadokowanymi panelami.
+Ten krok nie zmienia audio ani uprawnień uczestników.
+Przy zakończeniu czeka na gotowe menu audio Zoom, wybiera Rozłącz dźwięk
+z komputera i sprawdza odłączenie, zanim przywróci uprawnienia uczestników.
+Przy połączeniu audio wybiera Dołącz z dźwiękiem z komputera w osobnym
+oknie. Nie zmienia stałej opcji automatycznego łączenia audio w Zoom.
+Loader ma niezależny wątek rysowania; pilnowanie jego kolejności działa
+poza animacją, a obrót jest liczony według rzeczywistego czasu.
 
 OZNACZENIA ZOOM
 Opcja „Ukryj oznaczenia monitora przy wyborze w Zoom” maskuje numer

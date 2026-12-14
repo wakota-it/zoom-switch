@@ -40,6 +40,7 @@ try {
 
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs/Instrukcja.txt') -Destination $package
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'THIRD-PARTY-NOTICES.txt') -Destination $package
+    Copy-Item -LiteralPath (Join-Path (Split-Path $project) 'Assets/QuickStart.ico') -Destination (Join-Path $package 'SzybkiStart.ico')
     $sourceFolder = Join-Path $package 'zrodla'
     New-Item -ItemType Directory -Path $sourceFolder -Force | Out-Null
     Get-ChildItem -LiteralPath (Split-Path $project) -File | Where-Object { $_.Extension -in '.cs', '.csproj', '.ico', '.manifest' } | Copy-Item -Destination $sourceFolder

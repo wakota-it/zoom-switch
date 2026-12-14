@@ -1,0 +1,76 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Ekran;
+
+internal sealed class MeetingScheduleSettings
+{
+    public bool Enabled { get; set; }
+    public DayOfWeek Weekday { get; set; } = DayOfWeek.Monday;
+    public DayOfWeek Weekend { get; set; } = DayOfWeek.Saturday;
+    public string WeekdayTime { get; set; } = "";
+    public string WeekendTime { get; set; } = "";
+    public int LeadMinutes { get; set; } = 5;
+    internal static bool Time(string? value, out TimeOnly time) => TimeOnly.TryParseExact(value?.Trim() ?? "", "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+    internal bool Valid => Enum.IsDefined(Weekday) && Weekday is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
+        && Weekend is DayOfWeek.Saturday or DayOfWeek.Sunday && LeadMinutes is >= 0 and <= 1440
+        && Time(WeekdayTime, out _) && Time(WeekendTime, out _);
+    internal DateTime? UpcomingToday(DateTime now)
+    {
+        if (!Valid) return null;
+        if (now.DayOfWeek != Weekday && now.DayOfWeek != Weekend) return null;
+        Time(now.DayOfWeek == Weekday ? WeekdayTime : WeekendTime, out var time);
+        var meeting = now.Date.Add(time.ToTimeSpan());
+        return now < meeting ? meeting : null;
+    }
+    internal static string Countdown(DateTime now, DateTime meeting)
+    {
+        long seconds = Math.Max(0, (long)Math.Ceiling((meeting - now).TotalSeconds));
+        return (seconds / 60).ToString("00", CultureInfo.InvariantCulture) + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
+    }
+    internal IEnumerable<ScheduledMeeting> Due(DateTime now)
+    {
+        if (!Enabled || !Valid) yield break;
+        Time(WeekdayTime, out var weekdayTime); Time(WeekendTime, out var weekendTime);
+        // Include tomorrow for a lead time crossing midnight and yesterday for
+        // the one-minute dispatch window of an occurrence just before midnight.
+        for (int offset = -1; offset <= 1; offset++)
+        {
+            var date = DateOnly.FromDateTime(now).AddDays(offset);
+            bool weekday = date.DayOfWeek == Weekday;
+            if (!weekday && date.DayOfWeek != Weekend) continue;
+            var meeting = date.ToDateTime(weekday ? weekdayTime : weekendTime);
+            var start = meeting.AddMinutes(-LeadMinutes);
+            if (now >= start && now < meeting.AddMinutes(1))
+                yield return new($"{(weekday ? "weekday" : "weekend")}:{meeting:yyyy-MM-dd_HH:mm}", meeting, start);
+        }
+    }
+}
+
+internal readonly record struct ScheduledMeeting(string Key, DateTime MeetingAt, DateTime StartAt);
+
+internal sealed class MeetingScheduleLedger
+{
+    readonly string path;
+    readonly List<string> attempts;
+    internal MeetingScheduleLedger(string? path = null)
+    {
+        this.path = path ?? Path.Combine(AppContext.BaseDirectory, "harmonogram.json");
+        // A corrupt/unreadable ledger must stop automatic execution, rather
+        // than forgetting an attempt and turning audio/video on a second time.
+        attempts = File.Exists(this.path)
+            ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(this.path)) ?? throw new InvalidDataException("Invalid schedule ledger")
+            : new();
+    }
+    internal bool Contains(ScheduledMeeting occurrence) => attempts.Contains(occurrence.Key);
+    internal bool Claim(ScheduledMeeting occurrence)
+    {
+        if (Contains(occurrence)) return false;
+        var next = attempts.Append(occurrence.Key).TakeLast(64).ToList();
+        string temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(next));
+        File.Move(temporary, path, true);
+        attempts.Clear(); attempts.AddRange(next);
+        return true;
+    }
+}
