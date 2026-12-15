@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ManagerSpotkaniaSdk</AssemblyName>
+    <RootNamespace>Ekran</RootNamespace>
+    <Version>1.1.22</Version>
+    <Product>MANAGER SPOTKANIA SDK</Product>
+    <AssemblyTitle>MANAGER SPOTKANIA SDK</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/*.png" />
+    <EmbeddedResource Include="Assets/QuickStart.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="NativeSdk/**" />
+  </ItemGroup>
+</Project>
