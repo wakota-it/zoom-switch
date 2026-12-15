@@ -109,22 +109,39 @@ internal static class ZoomOAuth
         await Gate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            Tokens? tokens;
-            try { tokens = File.Exists(TokenFile) ? JsonSerializer.Deserialize<Tokens>(QuickStart.Unprotect(File.ReadAllText(TokenFile))) : null; }
-            catch (Exception e) when (e is IOException or CryptographicException or JsonException or FormatException)
-            {
-                throw new InvalidOperationException("Na tym koncie Windows połącz Managera z Zoom ponownie.");
-            }
-            if (tokens is null) throw new InvalidOperationException(L.T("Połącz konto Zoom w Ustawieniach → Start."));
+            var tokens = Load() ?? throw new InvalidOperationException(L.T("Połącz konto Zoom w Ustawieniach → Start."));
             if (tokens.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(2)) return tokens.AccessToken;
-            var updated = await Exchange(new()
+            try
             {
-                ["grant_type"] = "refresh_token", ["client_id"] = ClientId, ["refresh_token"] = tokens.RefreshToken
-            }, requireScope: false, cancellation).ConfigureAwait(false);
-            Save(updated);
-            return updated.AccessToken;
+                var updated = await Exchange(new()
+                {
+                    ["grant_type"] = "refresh_token", ["client_id"] = ClientId, ["refresh_token"] = tokens.RefreshToken
+                }, requireScope: false, cancellation).ConfigureAwait(false);
+                Save(updated);
+                return updated.AccessToken;
+            }
+            catch (InvalidOperationException)
+            {
+                // Another Manager process may have used the same refresh token a moment earlier.
+                await Task.Delay(1500, cancellation).ConfigureAwait(false);
+                var saved = Load();
+                if (RefreshedElsewhere(tokens.RefreshToken, saved?.RefreshToken, saved?.ExpiresAt, DateTimeOffset.UtcNow)) return saved!.AccessToken;
+                throw;
+            }
         }
         finally { Gate.Release(); }
+    }
+
+    internal static bool RefreshedElsewhere(string used, string? savedRefresh, DateTimeOffset? savedExpiry, DateTimeOffset now) =>
+        savedRefresh is not null && savedRefresh != used && savedExpiry > now.AddMinutes(2);
+
+    static Tokens? Load()
+    {
+        try { return File.Exists(TokenFile) ? JsonSerializer.Deserialize<Tokens>(QuickStart.Unprotect(File.ReadAllText(TokenFile))) : null; }
+        catch (Exception e) when (e is IOException or CryptographicException or JsonException or FormatException)
+        {
+            throw new InvalidOperationException("Na tym koncie Windows połącz Managera z Zoom ponownie.");
+        }
     }
 
     static async Task<Tokens> Exchange(Dictionary<string, string> fields, bool requireScope, CancellationToken cancellation)

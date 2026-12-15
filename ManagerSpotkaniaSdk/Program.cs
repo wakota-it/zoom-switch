@@ -8,22 +8,6 @@ internal static class Program
     static int Main(string[] args)
     {
         if (args.Length == 2 && args[0] == "--meeting-command") { ApplicationConfiguration.Initialize(); L.Set(Settings.Load().Language); return MeetingWorker.Execute(args[1]); }
-        if (args.Contains("--diagnose-pointer"))
-        {
-            ApplicationConfiguration.Initialize(); Native.GetCursorPos(out Point point);
-            nint child = Native.WindowFromPoint(point), root = Native.GetAncestor(child, 2);
-            Console.WriteLine(JsonSerializer.Serialize(new { Point = point, Windows = new[] { child, root }.Select(h => new { Handle = h.ToInt64(), Class = Native.Class(h), Process = Native.ProcessName(h), JWTitle = Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase), Monitor = Native.MonitorDevice(h), Bounds = Native.Bounds(h), Visible = Native.IsWindowVisible(h), Cloaked = Native.Cloaked(h) }) })); return 0;
-        }
-        if (args.Contains("--diagnose-displays"))
-        {
-            ApplicationConfiguration.Initialize();
-            var windows = Native.Windows().Where(h => Native.Class(h) == "ApplicationFrameWindow" || Native.ProcessName(h).Contains("JW", StringComparison.OrdinalIgnoreCase))
-                .Select(h => new { Handle = h.ToInt64(), Class = Native.Class(h), Process = Native.ProcessName(h), JWTitle = Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase), Monitor = Native.MonitorDevice(h), Bounds = Native.Bounds(h), Visible = Native.IsWindowVisible(h), Cloaked = Native.Cloaked(h), CloakReason = Native.CloakReason(h), Minimized = Native.IsIconic(h), Topmost = Native.Topmost(h), Style = Native.GetStyle(h, -16), CurrentDesktop = Native.OnCurrentDesktop(h), CoreProcess = Native.ProcessName(Native.FindChild(h, "Windows.UI.Core.CoreWindow")) });
-            var raw = Native.Windows().Where(h => Native.IsWindowVisible(h) && Native.MonitorDevice(h) == Screen.AllScreens.FirstOrDefault(s => !s.Primary)?.DeviceName)
-                .Select(h => new { Handle = h.ToInt64(), Class = Native.Class(h), Process = Native.ProcessName(h), JWTitle = Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase), Monitor = Native.MonitorDevice(h), Bounds = Native.Bounds(h) });
-            var pair = Finder.Find(Screen.AllScreens.FirstOrDefault(s => !s.Primary), false);
-            Console.WriteLine(JsonSerializer.Serialize(new { Screens = Screen.AllScreens.Select(s => new { s.DeviceName, s.Bounds }), Windows = windows, Secondary = raw, Library = pair.Library?.Handle.ToInt64(), Zoom = pair.Zoom?.Handle.ToInt64() })); return 0;
-        }
         if (args.Contains("--self-test")) return Tests.Run();
         if (args.Contains("--native-test")) { ApplicationConfiguration.Initialize(); return NativeTests.Run(); }
         L.Set(Settings.Load().Language);

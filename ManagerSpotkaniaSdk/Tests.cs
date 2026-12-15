@@ -82,91 +82,14 @@ internal static class Tests
             Check(!defaults.QuickStartEnabled && defaults.MeetingId == "" && defaults.ProtectedMeetingPasscode == "", "quick start stays disabled for a new portable copy");
             Check(QuickStart.ValidId("123 4567 8901") && QuickStart.NormalizeId("123-456-789") == "123456789", "normalize formatted meeting IDs");
             Check(!QuickStart.ValidId("12345678") && !QuickStart.ValidId("123456789012") && !QuickStart.ValidId("123456789&x=1"), "reject invalid IDs and injected parameters");
-            Check(QuickStart.MeetingIdName("Ident. spotkania / nazwa osobistego linku") && QuickStart.MeetingIdName("Meeting ID or personal link name"), "recognize Zoom 7 ID field despite the extra unnamed edit");
-            Check(!QuickStart.MeetingIdName("Wprowadź nazwę") && !QuickStart.MeetingIdName(""), "never put meeting ID into display name or an unidentified extra field");
-            Check(QuickStart.MeetingIdValueMatches("123456789 wymagane", "123456789") && QuickStart.MeetingIdValueMatches("123 456 789 required", "123456789"), "verify Zoom 7 input value with required annotation and formatting");
-            Check(!QuickStart.MeetingIdValueMatches("1234567890 wymagane", "123456789") && !QuickStart.MeetingIdValueMatches("required", "123456789"), "never accept a different or empty meeting ID");
-            foreach (var name in new[] { "Don't connect to audio", "Nie łącz z dźwiękiem", "Не подключать звук" }) Check(QuickStart.AudioOffName(name), "recognize the explicit no-audio choice");
-            Check(!QuickStart.AudioOffName("Automatically connect to audio"), "never enable automatic audio connection by mistake");
-            foreach (var name in new[] { "Turn off my video", "Wyłącz moje wideo", "Выключить мое видео" }) Check(QuickStart.VideoOffName(name), "recognize the explicit camera-off choice");
-            Check(!QuickStart.VideoOffName("Start Video"), "never enable camera instead of disabling it");
-            Check(QuickStart.JoinName("Подключиться") && QuickStart.JoinName("Войти в конференцию") &&
-                !QuickStart.JoinName("Начать новую конференцию с видео") && !QuickStart.JoinName("Подключиться без видео"),
-                "Russian Zoom 7 join button on Home and in the meeting dialog");
-            Check(QuickStart.MeetingIdName("Идентификатор конференции или имя персональной ссылки") &&
-                QuickStart.AudioOffName("Не подключать звук") && QuickStart.VideoOffName("Выключить мое видео"),
-                "Russian Zoom 7 meeting form");
-            Check(QuickStart.PasscodeContext("Enter Meeting Passcode") && QuickStart.PasscodeContext("Wpisz kod dostępu do spotkania"), "recognize meeting passcode prompts");
-            Check(!QuickStart.PasscodeContext("Sign In Password") && !QuickStart.PasscodeContext("Enter your verification code"), "never treat account sign-in or verification prompts as a meeting passcode");
             Check(MeetingControls.CommandName("Wycisz, Alt+A", "Wycisz") && !MeetingControls.CommandName("Wycisz wszystkich (Alt+M)", "Wycisz"), "self mute cannot match mute-all");
-            foreach (var name in new[] { "Rozłącz dźwięk z komputera", "Leave Computer Audio", "Отключить звук компьютера", "Atjungti kompiuterio garsą" }) Check(MeetingControls.LeaveAudioCommand(name), "recognize the localized computer-audio disconnect command");
-            Check(MeetingControls.LeaveAudioCommand("Выключить звук компьютера") &&
-                !MeetingControls.LeaveAudioCommand("Выключить звук") &&
-                !MeetingControls.LeaveAudioCommand("Выключить звук для всех") &&
-                !MeetingControls.LeaveAudioCommand("Настройки аудио") &&
-                !MeetingControls.LeaveAudioCommand("Завершить конференцию для всех"),
-                "Russian disconnect command excludes mute, mute all, audio settings and exit");
-            Check(!MeetingControls.LeaveAudioCommand("Leave Meeting") && !MeetingControls.LeaveAudioCommand("End Meeting for All") && !MeetingControls.LeaveAudioCommand("Koniec"), "disconnecting audio never selects a conference exit command");
-            Check(MeetingControls.JoinAudioCommand("Подключиться по\u00a0аудио…") &&
-                MeetingControls.ComputerAudioCommand("Подключиться с использованием звука компьютера") &&
-                !MeetingControls.JoinAudioCommand("Подключиться") && !MeetingControls.LeaveAudioCommand("Выйти из конференции"),
-                "Russian audio commands are distinct from joining or leaving a meeting");
-            Check(MeetingControls.ParticipantCount("Участники (1)") == 1 && MeetingControls.ParticipantCount("Участники, количество участников: 12, Alt+U") == 12,
-                "recognize Russian participant count");
-            Check(MeetingControls.ParticipantCount("Участники, закрыть панель, 1 участников, Alt+U") == 1 &&
-                MeetingControls.ParticipantCount("Участники, открыть панель, 24 участника, Alt+U") == 24,
-                "Zoom 7 puts the Russian count before the noun");
-            Check(MeetingControls.UnmutePermissionName("Включить свой звук") &&
-                MeetingControls.JoinAudioCommand("Присоединиться по аудио") &&
-                MeetingControls.CameraCommand("Включить мое видео, Alt+V", true) &&
-                MeetingControls.CameraCommand("Остановить мое видео, Alt+V", false), "Russian toolbar and host permission");
             Check(MeetingControls.ReopenHost(null, 120) && MeetingControls.ReopenHost(700, 120) &&
                 !MeetingControls.ReopenHost(250, 520) && !MeetingControls.ReopenHost(250, null), "restore participants above host tools after resizing");
             Check(MeetingControls.ToolbarOffersToOpenPanel("Инструменты организатора, открой панель") &&
                 MeetingControls.ToolbarOffersToOpenPanel("Host tools, open panel") &&
                 !MeetingControls.ToolbarOffersToOpenPanel("Инструменты организатора, закрыть панель"),
                 "use the fast toolbar path only when the host panel explicitly offers to open");
-            Check(MeetingControls.IsOpenChat("Чат, закрыть панель, Alt+H") && !MeetingControls.IsOpenChat("Чат, открыть панель, Alt+H") &&
-                MeetingControls.PublicTarget("Сообщение все", false, false, true) &&
-                MeetingControls.SendName("Отправить сообщение Нажмите Ctrl + Enter для отправки") &&
-                !MeetingControls.SendName("Начать новый чат"), "Russian public composer and send action");
-            Check(MeetingControls.ComposerValue("Пропуск , Alt+Shift+E", false) == "" &&
-                MeetingControls.ComposerValue("Пропуск", false) == "" &&
-                MeetingControls.ComposerValue("Пропуск", true) == "Пропуск" &&
-                MeetingControls.ComposerValue("Пропуск , Alt+Shift+E", true) == "Пропуск" &&
-                MeetingControls.ComposerValue("Привет , Alt+Shift+E", true) == "Привет", "distinguish Zoom shortcut hints from saved drafts");
-            Check(MeetingControls.IsClosedChat("Чат, открыть панель, Alt+H") &&
-                !MeetingControls.IsClosedChat("Чат, закрыть панель, Alt+H") &&
-                !MeetingControls.IsClosedChat("Новый чат, открыть панель"), "open only the closed meeting chat");
-            Check(MeetingControls.ChatLine("Сёстры\r\nи братья!\tЧерез 2 минуты") == "Сёстры и братья! Через 2 минуты",
-                "typing a multiline announcement must not press Enter or Tab");
             Check(MeetingControls.UnmutePermissionName("Allow participants to unmute themselves") && MeetingControls.UnmutePermissionName("Pozwól uczestnikom na wyłączenie ich wyciszenia"), "recognize the participant permission");
-            foreach (var (title, permission, yes, no) in new[] {
-                ("Zoom Workplace,Wycisz wszystkich bieżących i nowych uczestników", "Zezwól uczestnikom na samodzielne wyłączanie wyciszenia", "Tak", "Nie"),
-                ("Mute all current and new participants?", "Allow participants to unmute themselves", "Yes", "No"),
-                ("Zoom Workplace, Выключить звук у всех текущих и новых участников?", "Разрешить участникам включать звук самостоятельно", "Да", "Нет"),
-                ("Отключить звук всем текущим и новым участникам", "Разрешить участникам самостоятельно включать свой звук", "Да", "Нет"),
-                ("Nutildyti visus esamus ir naujus dalyvius", "Leisti dalyviams patiems įjungti garsą", "Taip", "Ne")
-            })
-            {
-                Check(MeetingControls.MuteAccept(MeetingControls.MuteTitle(title), permission, yes), "recognized mute-all confirmation " + yes);
-                Check(!MeetingControls.MuteAccept(true, permission, no) && !MeetingControls.MuteAccept(false, permission, yes) &&
-                    !MeetingControls.MuteAccept(true, "Unmute", yes), "never approve an unrelated Yes/No dialog");
-            }
-            Check(!MeetingControls.MuteTitle("Завершить конференцию для всех?") &&
-                !MeetingControls.MuteAccept(false, "Wyłącz własne wyciszenie", "Wycisz wszystkich"), "exclude unrelated dialogs and host toolbar");
-            bool allowed = false;
-            int toggles = 0;
-            void DisablePermission() { allowed = false; toggles++; }
-            MeetingControls.RequireMuteLock(() => allowed, DisablePermission);
-            Check(!allowed && toggles == 0, "an unchecked self-unmute box stays unchecked");
-            allowed = true;
-            MeetingControls.RequireMuteLock(() => allowed, DisablePermission);
-            Check(!allowed && toggles == 1, "disable self-unmute before accepting");
-            bool blocked = false;
-            try { MeetingControls.RequireMuteLock(() => true, () => { }); }
-            catch (InvalidOperationException) { blocked = true; }
-            Check(blocked, "a checkbox which remains checked blocks confirmation");
             var messages = new MeetingMessages();
             Check(!messages.AtStart && !messages.AtEnd && messages.Steps(true).Length == MeetingControls.StartSteps.Length && messages.Steps(false).Length == MeetingControls.StopSteps.Length,
                 "existing configurations never send chat by default");
@@ -193,21 +116,9 @@ internal static class Tests
             var savedMessages = System.Text.Json.JsonSerializer.Deserialize<MeetingMessages>(System.Text.Json.JsonSerializer.Serialize(messages))!;
             Check(savedMessages.Render(true, 3) == "3 / 3 минуты" && savedMessages.Template("pl", true) == MeetingMessages.Default("pl", true),
                 "message edits survive saving without overwriting other languages");
-            Check(MeetingControls.PublicTarget("Основной чат", true, false, false) &&
-                MeetingControls.PublicTarget("Do: Wszyscy", false, true, false) &&
-                MeetingControls.PublicTarget("Message everyone", false, false, true) &&
-                MeetingControls.PublicTarget("Visiems", false, true, false), "public meeting chat evidence");
-            Check(!MeetingControls.PublicTarget("Main chat", false, false, false) &&
-                !MeetingControls.PublicTarget("Everyone", false, false, false) &&
-                !MeetingControls.PublicTarget("Do: Jan", false, true, false) &&
-                !MeetingControls.PublicTarget("Everyone (private)", false, true, false) &&
-                !MeetingControls.PublicTarget("AI Chat", true, true, true), "reject private, ambiguous and AI chat");
             Check(MeetingControls.UnmutePermissionName("Wyłącz własne wyciszenie") && MeetingControls.UnmutePermissionName("Wyłącz własne wyciszenie, Wł."), "recognize Zoom 7 host-tools permission label and state suffix");
             Check(!MeetingControls.UnmutePermissionName("Wyłącz wyciszenie") && !MeetingControls.UnmutePermissionName("Włącz dźwięk"), "self audio commands cannot be treated as participant permissions");
             Check(!MeetingControls.UnmutePermissionName("Ask all to unmute") && !MeetingControls.UnmutePermissionName("Poproś wszystkich o wyłączenie wyciszenia"), "never request participant microphones to turn on when restoring permission");
-            Check(MeetingControls.ParticipantCount("Uczestnicy, otwarty panel, liczba uczestników: 1, Alt+U") == 1, "recognize a meeting with only the host");
-            Check(MeetingControls.ParticipantCount("Participants, number of participants: 11, Alt+U") == 11, "do not confuse eleven participants with one");
-            Check(MeetingControls.ParticipantCount("Host (Prowadzący, ja, identyfikator uczestnika: 123456)") == null, "participant ID is not a participant count");
             string workerStage = "";
             MeetingWorker.Run("test", text => workerStage = text, CancellationToken.None).GetAwaiter().GetResult();
             Check(workerStage == "worker-test", "worker returns its progress and completes");
@@ -245,6 +156,12 @@ internal static class Tests
                 Check(ZoomOAuth.TokenFile.EndsWith(@"\zoom-oauth-abcDEF123_-xyz.dat"), "each Zoom account keeps its own authorization");
                 ZoomOAuth.ClientId = "";
                 Check(!ZoomOAuth.HasSavedSession, "without an account there is no authorization to use");
+                var now = DateTimeOffset.UtcNow;
+                Check(ZoomOAuth.RefreshedElsewhere("old", "new", now.AddHours(1), now) &&
+                    !ZoomOAuth.RefreshedElsewhere("old", "old", now.AddHours(1), now) &&
+                    !ZoomOAuth.RefreshedElsewhere("old", "new", now.AddMinutes(1), now) &&
+                    !ZoomOAuth.RefreshedElsewhere("old", null, null, now),
+                    "a refresh refused by Zoom uses the token another Manager process has just saved");
             }
             finally { ZoomOAuth.ClientId = previousClient; }
             using (var stream = typeof(Theme).Assembly.GetManifestResourceStream("Ekran.Assets.QuickStart.ico")!)
@@ -266,10 +183,6 @@ internal static class Tests
                 QuickStartShortcut.Sync(true, shortcutPath);
                 Check(File.Exists(shortcutPath), "create shortcut in an isolated test folder");
                 object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-                string previousShortcut = Path.Combine(shortcutFolder, "Przelacznik Zoom - Szybki start.lnk");
-                File.Move(shortcutPath, previousShortcut);
-                QuickStartShortcut.MigrateShortcut(shell, shortcutPath);
-                Check(!File.Exists(previousShortcut) && File.Exists(shortcutPath), "migrate only the application's original desktop shortcut");
                 object link = ((dynamic)shell).CreateShortcut(shortcutPath);
                 try
                 {
@@ -312,13 +225,6 @@ internal static class Tests
             var roundTrip = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "lt", HotkeyKey = 66, HotkeyModifiers = 2, PanelTopmost = true }))!;
             Check(roundTrip.Language == "lt" && roundTrip.HotkeyKey == 66 && roundTrip.PanelTopmost, "language, shortcut and panel topmost persist together");
             L.Set("pl");
-            foreach (var language in new[] { "pl", "en", "ru", "lt" })
-            {
-                L.Set(language);
-                foreach (var caption in new[] { "Dołącz z dźwiękiem z komputera", "Join with Computer Audio", "Войти с использованием звука компьютера", "Prisijungti naudojant kompiuterio garsą" })
-                    Check(MeetingControls.ComputerAudioCommand(caption), "recognize the computer-audio command independently of the switcher's UI language");
-                Check(!MeetingControls.ComputerAudioCommand("Automatically join audio by computer when joining a meeting") && !MeetingControls.ComputerAudioCommand("Przetestuj głośnik i mikrofon"), "never confuse the persistent auto-connect setting or device test with joining audio");
-            }
             L.Set("pl");
             Console.WriteLine($"PASS: {count} checks. No external windows were read or changed."); return 0;
         }

@@ -18,26 +18,6 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern bool IsIconic(nint hwnd);
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
-    internal static bool FocusChat(nint window, Point center)
-    {
-        if (GetForegroundWindow() != window || WindowFromPoint(center) != window ||
-            GetAsyncKeyState(1) < 0) return false;
-        return ClickClient(window, new Rectangle(center.X - 1, center.Y - 1, 2, 2));
-    }
-    internal static bool WriteChatLine(nint window, string line, Func<bool> isPublicEditorFocused)
-    {
-        if (line.Any(char.IsControl) || Class(window) != "ConfMultiTabContentWndClass") return false;
-        var inputs = new Input[line.Length * 2];
-        int i = 0;
-        foreach (char ch in line)
-        {
-            inputs[i++] = new Input { Type = 1, Data = new InputData { Key = new KeyboardInput { Scan = ch, Flags = 4 } } };
-            inputs[i++] = new Input { Type = 1, Data = new InputData { Key = new KeyboardInput { Scan = ch, Flags = 6 } } };
-        }
-        if (!isPublicEditorFocused() || GetForegroundWindow() != window ||
-            GetAsyncKeyState(17) < 0 || GetAsyncKeyState(18) < 0 || GetAsyncKeyState(16) < 0) return false;
-        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
-    }
     [DllImport("user32.dll")] internal static extern bool PostMessage(nint hwnd, uint message, nint wparam, nint lparam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
     internal static readonly uint StartupReadyMessage = RegisterWindowMessage("ManagerSpotkaniaSdk.StartupReady.v1");
@@ -165,66 +145,6 @@ internal static class Native
     }
     [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] internal static extern nint GetAncestor(nint hwnd, uint flag);
-    [DllImport("user32.dll")] static extern bool ScreenToClient(nint hwnd, ref Point point);
-    [DllImport("user32.dll")] static extern nint ChildWindowFromPointEx(nint hwnd, Point point, uint flags);
-    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern nint SendMessageTimeout(nint hwnd, uint message, nint wparam, string value, uint flags, uint timeout, out nint result);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern nint SendMessageTimeout(nint hwnd, uint message, nint wparam, StringBuilder value, uint flags, uint timeout, out nint result);
-    internal static string ControlText(nint hwnd)
-    {
-        var buffer = new StringBuilder(512);
-        return SendMessageTimeout(hwnd, 0x000D, buffer.Capacity, buffer, 2, 200, out _) != 0 ? buffer.ToString() : "";
-    }
-    [StructLayout(LayoutKind.Sequential)] struct GuiThreadInfo
-    {
-        public int Size, Flags;
-        public nint Active, Focus, Capture, MenuOwner, MoveSize, Caret;
-        public Rect CaretRect;
-    }
-    internal static bool ClickClient(nint root, Rectangle field)
-    {
-        if (!IsWindow(root) || field.Width < 2 || field.Height < 2) return false;
-        Point screen = new(field.Left + field.Width / 2, field.Top + field.Height / 2);
-        nint target = root;
-        for (int i = 0; i < 16; i++)
-        {
-            Point local = screen; if (!ScreenToClient(target, ref local)) return false;
-            nint child = ChildWindowFromPointEx(target, local, 7);
-            if (child == 0 || child == target) break;
-            target = child;
-        }
-        if (GetAncestor(target, 2) != root) return false;
-        Point point = screen; if (!ScreenToClient(target, ref point)) return false;
-        nint packed = (nint)((uint)(ushort)point.X | ((uint)(ushort)point.Y << 16));
-        return PostMessage(target, 0x0201, 1, packed) && PostMessage(target, 0x0202, 0, packed);
-    }
-    internal static bool SetDialogEdit(nint root, Rectangle field, string value)
-    {
-        SetForegroundWindow(root);
-        if (!ClickClient(root, field)) return false;
-        uint thread = GetWindowThreadProcessId(root, out uint pid);
-        Point center = new(field.Left + field.Width / 2, field.Top + field.Height / 2);
-        for (int i = 0; i < 10; i++)
-        {
-            Thread.Sleep(40);
-            var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
-            if (!GetGUIThreadInfo(thread, ref info) || info.Focus == 0) continue;
-            GetWindowThreadProcessId(info.Focus, out uint focusedPid);
-            // Write only to an actual edit owned by the validated dialog and in
-            // the selected field's rectangle. Never type into the active app globally.
-            if (focusedPid != pid || GetAncestor(info.Focus, 2) != root || Class(info.Focus) is not ("Edit" or "MeetingNumberEditWnd") || !Bounds(info.Focus).Contains(center)) continue;
-            return SendMessageTimeout(info.Focus, 0x000C, 0, value, 2, 500, out _) != 0;
-        }
-        return false;
-    }
-    internal static string FocusDescription(nint root)
-    {
-        uint thread = GetWindowThreadProcessId(root, out uint pid);
-        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
-        bool ok = GetGUIThreadInfo(thread, ref info);
-        GetWindowThreadProcessId(info.Focus, out uint focusedPid);
-        return $"FOCUS ok={ok} class={Class(info.Focus)} pidMatch={pid == focusedPid} rootMatch={GetAncestor(info.Focus, 2) == root} bounds={Bounds(info.Focus)}";
-    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern nint FindWindowEx(nint parent, nint after, string? windowClass, string? title);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
     [DllImport("gdi32.dll")] internal static extern nint CreateRectRgn(int left, int top, int right, int bottom);
@@ -238,7 +158,6 @@ internal static class Native
     [DllImport("user32.dll")] internal static extern nint SetWinEventHook(uint min, uint max, nint module, EventProc proc, uint pid, uint thread, uint flags);
     [DllImport("user32.dll")] internal static extern bool UnhookWinEvent(nint hook);
     [DllImport("gdi32.dll")] internal static extern bool DeleteObject(nint handle);
-    [DllImport("user32.dll")] internal static extern bool DestroyIcon(nint handle);
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct MonitorInfo
@@ -265,7 +184,6 @@ internal static class Native
     internal static Rectangle Bounds(nint h) => GetWindowRect(h, out var r) ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
     internal static bool Topmost(nint h) => (GetStyle(h, -20) & 8) != 0;
     internal static bool Cloaked(nint h) => DwmGetWindowAttribute(h, 14, out int value, sizeof(int)) == 0 && value != 0;
-    internal static int CloakReason(nint h) => DwmGetWindowAttribute(h, 14, out int value, sizeof(int)) == 0 ? value : 0;
     [ComImport, Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IVirtualDesktopManager
     {

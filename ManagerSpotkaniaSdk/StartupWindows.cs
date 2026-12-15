@@ -152,8 +152,4 @@ internal static class StartupWindows
         panels.FitHostTools();
         timing?.Invoke("Panel divider checked");
     }
-    internal static void ShowHome()
-    {
-        foreach (nint home in Native.ZoomHomeWindows()) if (!Native.IsWindowVisible(home) || Native.IsIconic(home)) Native.ShowWindowAsync(home, Native.IsIconic(home) ? 9 : 5);
-    }
 }

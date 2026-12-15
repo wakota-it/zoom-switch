@@ -6,14 +6,6 @@ namespace Ekran;
 // Attribution and license are included in THIRD-PARTY-NOTICES.txt.
 internal static class LibraryPresentation
 {
-    internal static void Probe(Action<string> output)
-    {
-        foreach (nint h in Native.Windows().Where(h => Native.Class(h) == "ApplicationFrameWindow" && Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase)))
-        {
-            output($"FRAME {h} monitor={Native.MonitorDevice(h)} style={Native.GetStyle(h, -16):X8}");
-            Native.EnumChildWindows(h, (child, _) => { string text = Native.ControlText(child); output($"CHILD class={Native.Class(child)} visible={Native.IsWindowVisible(child)} jw={text == "JW Library"} coreInput={text == "CoreInput"}"); return true; }, 0);
-        }
-    }
     internal static Screen? Display(Settings settings) => Screen.AllScreens.FirstOrDefault(s => !s.Primary && s.DeviceName == settings.Monitor)
         ?? (settings.Monitor == "" ? Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null);
     internal static bool Windowed(Target target) => (Native.GetStyle(target.Handle, -16) & 0x00C00000) != 0;
@@ -45,20 +37,6 @@ internal static class LibraryPresentation
                 throw new InvalidOperationException(L.T("Nie udało się przygotować drugiego okna JW Library."));
         }
         Align(media, screen, token);
-    }
-    internal static void TestCycle(Settings settings, CancellationToken token)
-    {
-        var screen = Display(settings) ?? throw new InvalidOperationException("Presentation display missing");
-        var media = Finder.Find(screen, false).Library ?? throw new InvalidOperationException("JW presentation missing");
-        var others = Native.Windows().Where(h => h != media.Handle && Native.Class(h) == "ApplicationFrameWindow" && Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase)).ToDictionary(h => h, Native.Bounds);
-        if (Windowed(media))
-        {
-            if (!Native.DoubleClickPresentation(media.Handle, screen.Bounds)) throw new InvalidOperationException("JW fullscreen toggle failed");
-            for (int i = 0; i < 16 && media.Alive && Windowed(media); i++) token.WaitHandle.WaitOne(60);
-            if (!media.Alive || Windowed(media)) throw new InvalidOperationException("JW exclusive fullscreen was not entered");
-        }
-        Prepare(settings, token);
-        foreach (var other in others) if (Native.IsWindow(other.Key) && Native.Bounds(other.Key) != other.Value) throw new InvalidOperationException("JW main window bounds changed");
     }
     internal static void Align(Target media, Screen screen, CancellationToken token)
     {

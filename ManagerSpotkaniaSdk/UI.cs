@@ -293,6 +293,7 @@ internal sealed class MainForm : Form
         };
         sharePresentation = new MeetingButton { Location = new(236, 372), Size = new(230, 53), Visible = false, Font = Theme.Font(10) };
         sharePresentation.Text = sharePresentation.AccessibleName = L.T("Udostępnij ekran");
+        tooltips.SetToolTip(sharePresentation, L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
         sharePresentation.HandleCreated += (_, _) => sharePresentation.Glyph = Theme.ShareIcon(sharePresentation.LogicalToDeviceUnits(20), Theme.Text);
         Controls.Add(sharePresentation);
         sharePresentation.Click += async (_, _) => await (sharePresentation.Danger ? StopSharing() : SharePresentation());
@@ -388,10 +389,13 @@ internal sealed class MainForm : Form
             bool ownShare = controller.ZoomLocked && controller.PreserveMonitorContents && !controller.SharePickerOpen;
             sharePresentation.Visible = !demo && !quickStarting && !meetingBusy && !switching &&
                 !settingsOpen && (!controller.ZoomLocked || ownShare) && conferenceOpen && controller.Screen is { Primary: false };
-            sharePresentation.Danger = ownShare;
-            sharePresentation.Text = sharePresentation.AccessibleName = L.T(ownShare ? "Zatrzymaj udostępnianie" : "Udostępnij ekran");
-            sharePresentation.Invalidate();
-            tooltips.SetToolTip(sharePresentation, ownShare ? null : L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
+            if (sharePresentation.Danger != ownShare)
+            {
+                sharePresentation.Danger = ownShare;
+                sharePresentation.Text = sharePresentation.AccessibleName = L.T(ownShare ? "Zatrzymaj udostępnianie" : "Udostępnij ekran");
+                sharePresentation.Invalidate();
+                tooltips.SetToolTip(sharePresentation, ownShare ? null : L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
+            }
             meeting.Text = boardUntil is DateTime until ? L.T("ODLICZANIE") + " " + MeetingScheduleSettings.Countdown(DateTime.Now, until) : L.T(meetingBusy ? "Zmieniam ustawienia…" : meetingActive ? "TRWA SPOTKANIE" : "ZACZNIJ SPOTKANIE");
             meeting.AccessibleName = meeting.Text; meeting.Invalidate();
         }

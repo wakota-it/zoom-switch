@@ -20,8 +20,7 @@ internal sealed class LayerController : IDisposable
     public LayerController(bool demo) { this.demo = demo; }
     public void Scan(Settings settings)
     {
-        Screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary && s.DeviceName == settings.Monitor)
-            ?? (settings.Monitor == "" ? System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary) : null);
+        Screen = LibraryPresentation.Display(settings);
         var windows = Native.Windows();
         if (!demo) sharing.Scan(windows);
         Pair = Finder.Find(Screen, demo, windows);

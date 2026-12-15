@@ -365,7 +365,6 @@ int SharePresentation(const HostMeeting& host, const std::string& payload) {
 }
 
 int Run(const std::string& action, const std::string& payload) {
-    if (action == "connect") return 0;
     const bool launching = action == "launch";
     if (launching) {
         WaitFor([] { return premeeting::GetPreMeetingToolkit() != nullptr; }, seconds(8));
@@ -436,10 +435,6 @@ int Run(const std::string& action, const std::string& payload) {
         if (!host.Current() || !host.Permission(allowed)) return 5;
         if (!allowed && host.people->GetMySelf().audioType == ZMToolSuiteAudioType_Voip) std::cout << "@meeting-active" << std::endl;
         return 0;
-    }
-    if (action == "inspect") {
-        std::cout << "@timing SDK host meeting detected" << std::endl;
-        return host.Current() ? 0 : 5;
     }
     if (action == "share-window") {
         auto sharing = GetShareToolkit();
