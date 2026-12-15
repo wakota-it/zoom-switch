@@ -429,6 +429,14 @@ int Run(const std::string& action, const std::string& payload) {
         }
         return 0;
     }
+    // Read-only: an already running meeting counts as started when computer audio is
+    // connected and participants cannot unmute themselves.
+    if (action == "state") {
+        bool allowed = true;
+        if (!host.Current() || !host.Permission(allowed)) return 5;
+        if (!allowed && host.people->GetMySelf().audioType == ZMToolSuiteAudioType_Voip) std::cout << "@meeting-active" << std::endl;
+        return 0;
+    }
     if (action == "inspect") {
         std::cout << "@timing SDK host meeting detected" << std::endl;
         return host.Current() ? 0 : 5;

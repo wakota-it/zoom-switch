@@ -9,6 +9,7 @@ internal static partial class L
         internal static readonly Dictionary<string, string> Entries = new()
         {
             ["Udostępnij ekran"] = "Bendrinti ekraną",
+            ["Zatrzymaj udostępnianie"] = "Sustabdyti bendrinimą",
             ["Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."] = "Programoje „Zoom“ bendrina visą pristatymo monitorių su garsu ir vaizdo optimizavimu.",
             ["Udostępniam monitor prezentacji…"] = "Bendrinamas pristatymo monitorius…",
             ["Udostępniam monitor, ale Zoom nie potwierdził dźwięku lub optymalizacji wideo."] = "Monitorius bendrinamas, bet „Zoom“ nepatvirtino garso ar vaizdo optimizavimo.",

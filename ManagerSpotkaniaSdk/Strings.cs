@@ -6,6 +6,7 @@ internal static partial class L
     internal static readonly Dictionary<string, (string En, string Ru)> Catalog = new()
     {
         ["Udostępnij ekran"] = ("Share screen", "Поделиться экраном"),
+        ["Zatrzymaj udostępnianie"] = ("Stop sharing", "Остановить совместное\nиспользование"),
         ["Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."] = ("Shares the whole presentation display in Zoom with sound and video optimization.", "Демонстрирует в Zoom весь монитор презентации со звуком и оптимизацией видео."),
         ["Udostępniam monitor prezentacji…"] = ("Sharing the presentation display…", "Начинается демонстрация монитора презентации…"),
         ["Udostępniam monitor, ale Zoom nie potwierdził dźwięku lub optymalizacji wideo."] = ("Sharing the display, but Zoom did not confirm sound or video optimization.", "Монитор демонстрируется, но Zoom не подтвердил звук или оптимизацию видео."),

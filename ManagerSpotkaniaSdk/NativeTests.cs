@@ -92,6 +92,10 @@ internal static class NativeTests
                     L.Set(language); // the panel reloads the saved language; check the requested one
                     Check(ZoomSdk.Title == language switch { "en" => "MEETING MANAGER SDK", "ru" => "МЕНЕДЖЕР ВСТРЕЧИ SDK", "lt" => "SUSITIKIMO VALDYTOJAS SDK", _ => "MANAGER SPOTKANIA SDK" } &&
                         TextRenderer.MeasureText(ZoomSdk.Title, brand.Font).Width <= brand.Width, "program name is translated and fits the header in " + language);
+                    var stop = TextRenderer.MeasureText(L.T("Zatrzymaj udostępnianie"), ((MeetingButton)share).LabelFont(L.T("Zatrzymaj udostępnianie"))); // shown without the share icon, up to two lines
+                    Check(share.Width - stop.Width >= 24 && share.Height - stop.Height >= 12 && (language == "pl" || L.T("Zatrzymaj udostępnianie") != "Zatrzymaj udostępnianie") &&
+                        (language != "ru" || L.T("Zatrzymaj udostępnianie") == "Остановить совместное\nиспользование"),
+                        "stop-sharing label is translated and fits the share button in " + language + $" ({stop} in {share.Size})");
                 }
                 foreach (string question in new[] { "Zaczynamy spotkanie?", "Czy to koniec spotkania?", "Przerwać odliczanie?", "Ponownie ustawić okna JW Library\noraz Zoom?" })
                     using (var confirm = MainForm.ConfirmDialog("Test", L.T(question), false))

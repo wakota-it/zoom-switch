@@ -161,6 +161,8 @@ internal sealed class MeetingButton : Button
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool Active { get; set; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Danger { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Image? Glyph { get; set; }
     public MeetingButton()
     {
@@ -168,23 +170,31 @@ internal sealed class MeetingButton : Button
         Font = Theme.Font(10, FontStyle.Bold); BackColor = Theme.Bg; Cursor = Cursors.Hand;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
+    Font? twoLines;
+    // A two-line label uses a slightly smaller font so both lines fit inside the rounded border.
+    protected override void OnFontChanged(EventArgs e) { twoLines?.Dispose(); twoLines = null; base.OnFontChanged(e); }
+    internal Font LabelFont(string text) => text.Contains('\n') ? twoLines ??= new Font(Font.FontFamily, Font.Size - 1, Font.Style) : Font;
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics; g.Clear(Theme.Bg); g.SmoothingMode = SmoothingMode.AntiAlias;
-        Color green = Color.FromArgb(97, 234, 162);
-        if (Active)
+        Color green = Danger ? Color.FromArgb(255, 107, 107) : Color.FromArgb(97, 234, 162);
+        bool lit = Active || Danger;
+        if (lit)
             for (int i = 0; i < 3; i++)
             {
                 using var glow = new Pen(Color.FromArgb(30 + i * 22, green), 2);
                 using var outline = new GraphicsPath(); outline.AddRoundedRectangle(new RectangleF(i + 1, i + 1, Width - 2 * i - 3, Height - 2 * i - 3), new SizeF(24 - 2 * i, 24 - 2 * i)); g.DrawPath(glow, outline);
             }
         using var shape = new GraphicsPath(); shape.AddRoundedRectangle(new RectangleF(4, 4, Width - 9, Height - 9), new SizeF(18, 18));
-        using var fill = new SolidBrush(Active ? Color.FromArgb(21, 61, 43) : Theme.Surface); g.FillPath(fill, shape);
-        using var border = new Pen(Active ? green : Theme.Muted, Active ? 1.5f : 1); g.DrawPath(border, shape);
-        Color color = Enabled ? (Active ? green : Theme.Text) : Theme.Muted;
-        if (Glyph is not Image glyph)
+        using var fill = new SolidBrush(Danger ? Color.FromArgb(150, 28, 34) : Active ? Color.FromArgb(21, 61, 43) : Theme.Surface); g.FillPath(fill, shape);
+        using var border = new Pen(lit ? green : Theme.Muted, lit ? 1.5f : 1); g.DrawPath(border, shape);
+        Color color = !Enabled ? Theme.Muted : Danger ? Color.White : Active ? green : Theme.Text;
+        if (Danger || Glyph is not Image glyph)
         {
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            // GDI centers only single lines vertically; a two-line label is centered by its measured height.
+            var font = LabelFont(Text);
+            var size = TextRenderer.MeasureText(g, Text, font);
+            TextRenderer.DrawText(g, Text, font, new Rectangle(0, (Height - size.Height) / 2, Width, size.Height), color, TextFormatFlags.HorizontalCenter);
             return;
         }
         // Icon and text are centered together, with a DPI-scaled gap between them.
@@ -285,7 +295,7 @@ internal sealed class MainForm : Form
         sharePresentation.Text = sharePresentation.AccessibleName = L.T("Udostępnij ekran");
         sharePresentation.HandleCreated += (_, _) => sharePresentation.Glyph = Theme.ShareIcon(sharePresentation.LogicalToDeviceUnits(20), Theme.Text);
         Controls.Add(sharePresentation);
-        sharePresentation.Click += async (_, _) => await SharePresentation();
+        sharePresentation.Click += async (_, _) => await (sharePresentation.Danger ? StopSharing() : SharePresentation());
         winEvent = (_, _, hwnd, obj, _, _, _) =>
         {
             if (obj != 0 || ending || sharingBusy || !IsHandleCreated || refreshQueued) return;
@@ -303,6 +313,8 @@ internal sealed class MainForm : Form
             { var h = Native.SetWinEventHook(range.Item1, range.Item2, 0, winEvent, 0, 0, 0); if (h != 0) hooks.Add(h); }
             RefreshState(); timer.Start();
             RefreshCountdown(); countdownTimer.Start();
+            // Runs after a quick start has had the chance to begin; that path checks when it completes.
+            if (!demo) BeginInvoke(async () => { if (!quickStarting) await DetectMeetingState(); });
             if (!demo) scheduleTimer.Start();
             if (!demo) StartupWindows.PositionPanel(this, planned: true);
             if (!demo && settings.QuickStartEnabled)
@@ -372,9 +384,14 @@ internal sealed class MainForm : Form
                     !settingsOpen && checklist.Starting != meetingActive);
             meeting.Visible = settings.MeetingControlEnabled;
             meeting.Active = meetingActive; meeting.Enabled = boardUntil != null && !meetingConfirmOpen || !quickStarting && !meetingBusy && conferenceOpen;
+            // While Manager's own share runs, the same button turns red and stops it.
+            bool ownShare = controller.ZoomLocked && controller.PreserveMonitorContents && !controller.SharePickerOpen;
             sharePresentation.Visible = !demo && !quickStarting && !meetingBusy && !switching &&
-                !settingsOpen && !controller.ZoomLocked && conferenceOpen && controller.Screen is { Primary: false };
-            tooltips.SetToolTip(sharePresentation, L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
+                !settingsOpen && (!controller.ZoomLocked || ownShare) && conferenceOpen && controller.Screen is { Primary: false };
+            sharePresentation.Danger = ownShare;
+            sharePresentation.Text = sharePresentation.AccessibleName = L.T(ownShare ? "Zatrzymaj udostępnianie" : "Udostępnij ekran");
+            sharePresentation.Invalidate();
+            tooltips.SetToolTip(sharePresentation, ownShare ? null : L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
             meeting.Text = boardUntil is DateTime until ? L.T("ODLICZANIE") + " " + MeetingScheduleSettings.Countdown(DateTime.Now, until) : L.T(meetingBusy ? "Zmieniam ustawienia…" : meetingActive ? "TRWA SPOTKANIE" : "ZACZNIJ SPOTKANIE");
             meeting.AccessibleName = meeting.Text; meeting.Invalidate();
         }
@@ -443,6 +460,15 @@ internal sealed class MainForm : Form
             sharingBusy = false;
             if (!ending) { options.Enabled = true; RefreshState(); }
         }
+    }
+    async Task StopSharing()
+    {
+        if (ending || sharingBusy) return;
+        sharingBusy = true; sharePresentation.Enabled = false;
+        try { await ZoomSdk.Run("stop-share", "", _ => { }, meetingCancellation.Token); }
+        catch (OperationCanceledException) when (ending) { }
+        catch (Exception e) { notice = e.Message; }
+        finally { sharingBusy = false; sharePresentation.Enabled = true; if (!ending) RefreshState(); }
     }
     void RefreshCountdown()
     {
@@ -767,6 +793,16 @@ internal sealed class MainForm : Form
         hotkeyRegistered = Native.RegisterHotKey(Handle, 1, settings.HotkeyModifiers | 0x4000, settings.HotkeyKey);
         if (!hotkeyRegistered) notice = L.T("Wybrany skrót jest zajęty. W ustawieniach wybierz inną kombinację.");
     }
+    // A meeting already open in Zoom shows TRWA SPOTKANIE when its started conditions hold.
+    async Task DetectMeetingState()
+    {
+        if (demo || ending || meetingBusy || quickStarting || !MeetingControls.MeetingOpen()) return;
+        bool active = false;
+        try { await ZoomSdk.Run("state", "", line => active |= line == "@meeting-active", meetingCancellation.Token); }
+        catch { return; }
+        if (ending || meetingBusy || quickStarting) return;
+        meetingActive = active; RefreshState();
+    }
     internal void BeginQuickStart()
     {
         quickStarting = true;
@@ -780,6 +816,7 @@ internal sealed class MainForm : Form
         options.Enabled = library.Enabled = zoom.Enabled = true;
         if (succeeded) { startupChoicePending = true; notice = null; }
         RefreshState();
+        _ = DetectMeetingState();
         // Run after the progress window has closed and its foreground handoff has settled.
         BeginInvoke(() => { if (!ending && !IsDisposed) StartupWindows.PlacePanel(this); });
     }
