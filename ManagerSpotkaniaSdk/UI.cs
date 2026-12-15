@@ -28,19 +28,11 @@ internal static class Theme
         g.DrawLines(pen, new PointF[] { new(7, 9.5f), new(10, 6.5f), new(13, 9.5f) });
         return bitmap;
     }
+    // The JW + Zoom icon of the quick-start shortcut, so the program, its window and the shortcut look alike.
     public static Icon Icon()
     {
-        using var bitmap = new Bitmap(64, 64);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Color.Transparent);
-            using var bg = new SolidBrush(Bg); g.FillEllipse(bg, 0, 0, 63, 63);
-            using var p = new Pen(Purple, 4); using var c = new Pen(Cyan, 4);
-            g.DrawRectangle(p, 12, 16, 29, 22); g.DrawRectangle(c, 24, 27, 28, 22);
-        }
-        nint handle = bitmap.GetHicon();
-        using var borrowed = System.Drawing.Icon.FromHandle(handle);
-        var icon = (Icon)borrowed.Clone(); Native.DestroyIcon(handle); return icon;
+        using var stream = typeof(Theme).Assembly.GetManifestResourceStream("Ekran.Assets.QuickStart.ico")!;
+        return new Icon(stream);
     }
     public static string Hotkey(uint mod, uint key)
     {

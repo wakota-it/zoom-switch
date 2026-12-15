@@ -8,11 +8,11 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ManagerSpotkaniaSdk</AssemblyName>
     <RootNamespace>Ekran</RootNamespace>
-    <Version>1.1.22</Version>
+    <Version>1.1.23</Version>
     <Product>MANAGER SPOTKANIA SDK</Product>
     <AssemblyTitle>MANAGER SPOTKANIA SDK</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/QuickStart.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>

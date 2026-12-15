@@ -247,6 +247,14 @@ internal static class Tests
                 Check(!ZoomOAuth.HasSavedSession, "without an account there is no authorization to use");
             }
             finally { ZoomOAuth.ClientId = previousClient; }
+            using (var stream = typeof(Theme).Assembly.GetManifestResourceStream("Ekran.Assets.QuickStart.ico")!)
+            using (var expected = new Icon(stream, 32, 32))
+            using (var window = Theme.Icon())
+            using (var exe = Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!)
+            {
+                static bool Same(Icon a, Icon b) { using var x = new Icon(a, 32, 32).ToBitmap(); using var y = new Icon(b, 32, 32).ToBitmap(); return x.Size == y.Size && Enumerable.Range(0, 32).All(i => x.GetPixel(i, i) == y.GetPixel(i, i) && x.GetPixel(i, 16) == y.GetPixel(i, 16)); }
+                Check(Same(window, expected) && Same(exe, expected), "program file, window and taskbar use the JW + Zoom icon of the quick-start shortcut");
+            }
             var protectedCode = QuickStart.Protect("Test-passcode-123");
             Check(protectedCode != "Test-passcode-123" && QuickStart.Unprotect(protectedCode) == "Test-passcode-123", "passcode protection round trip for this Windows user");
             Check(QuickStart.Protect("") == "" && QuickStart.Unprotect("") == "", "optional empty passcode remains empty");
