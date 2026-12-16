@@ -12,6 +12,9 @@ internal sealed class MeetingScheduleSettings
     public string WeekendTime { get; set; } = "";
     public int LeadMinutes { get; set; } = 5;
     public bool Board { get; set; }
+    public bool ManualStart { get; set; }
+    public bool MeetingTimer { get; set; }
+    internal static string Elapsed(TimeSpan time) => $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}";
     internal static bool Time(string? value, out TimeOnly time) => TimeOnly.TryParseExact(value?.Trim() ?? "", "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
     internal bool Valid => Enum.IsDefined(Weekday) && Weekday is not (DayOfWeek.Saturday or DayOfWeek.Sunday)
         && Weekend is DayOfWeek.Saturday or DayOfWeek.Sunday && LeadMinutes is >= 0 and <= 1440

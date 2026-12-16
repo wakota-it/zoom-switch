@@ -72,12 +72,17 @@ internal static class Tests
                 "without Zoom AI the host pane shrinks to fit its last row, ignoring the toolbar outside the pane");
             Check(MeetingControls.PanelDivider(new() { upper, lower }, muteAll, hostClose, default, [new(3408, 2043, 413, 40)]) == null,
                 "a host pane that already fits its rows is left alone");
-            var layout = StartupWindows.PrimaryBounds(new Rectangle(0, 0, 3840, 2100), new Size(120, 110));
-            Check(layout.Library == new Rectangle(120, 110, 1280, 1990), "primary JW leaves an icon column and row and occupies one third of screen width");
-            Check(layout.Zoom.Left == layout.Library.Right && layout.Zoom.Right == 3840 && layout.Zoom.Top == 110 && layout.Zoom.Bottom == 2100, "primary Zoom shares the top icon margin and fills the remaining working area without a gap");
-            var leftDisplayLayout = StartupWindows.PrimaryBounds(new Rectangle(-2560, 80, 2560, 1360), new Size(100, 90));
-            Check(leftDisplayLayout.Library.Left == -2460 && leftDisplayLayout.Library.Top == 170 && leftDisplayLayout.Zoom.Right == 0 && leftDisplayLayout.Zoom.Bottom == 1440, "layout respects negative screen origins and taskbar offsets");
-            Check(StartupWindows.PanelLocation(layout.Library, new Size(488, 464), new Rectangle(0, 0, 3840, 2100)) == new Point(912, 1636), "quick-start panel aligns to the bottom right of the primary JW window");
+            var layout = StartupWindows.PrimaryBounds(new Rectangle(0, 0, 3840, 2100), new Size(120, 110), new WindowLayout());
+            Check(layout.Library == new Rectangle(120, 110, 1222, 1974), "primary JW leaves an icon column and row, a third of the free width and a gap above the taskbar");
+            Check(layout.Zoom.Left == layout.Library.Right + 16 && layout.Zoom.Right == 3840 && layout.Zoom.Top == 110 && layout.Zoom.Bottom == 2084, "a small gap between JW and Zoom keeps Zoom still when sharing starts");
+            var leftDisplayLayout = StartupWindows.PrimaryBounds(new Rectangle(-2560, 80, 2560, 1360), new Size(100, 90), new WindowLayout());
+            var custom = StartupWindows.PrimaryBounds(new Rectangle(0, 0, 3840, 2100), new Size(120, 110), new WindowLayout { JwPercent = 40, Gap = 30, Bottom = 0, Left = 0, Right = 50, Top = 20 });
+            Check(custom.Library == new Rectangle(0, 20, 1504, 2080) && custom.Zoom == Rectangle.FromLTRB(1534, 20, 3790, 2100), "window proportions and margins come from the settings");
+            var oldLayout = System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.Windows;
+            Check(oldLayout.JwPercent == 33 && oldLayout.Gap == 16 && oldLayout.Bottom == 16 && oldLayout.Left == null && oldLayout.Top == null && oldLayout.Right == 0, "older settings keep today's window layout");
+            Check(MeetingScheduleSettings.Elapsed(TimeSpan.FromSeconds(5)) == "0:00:05" && MeetingScheduleSettings.Elapsed(new TimeSpan(1, 23, 45)) == "1:23:45", "meeting time counts hours, minutes and seconds");
+            Check(leftDisplayLayout.Library.Left == -2460 && leftDisplayLayout.Library.Top == 170 && leftDisplayLayout.Zoom.Right == 0 && leftDisplayLayout.Zoom.Bottom == 1424, "layout respects negative screen origins and taskbar offsets");
+            Check(StartupWindows.PanelLocation(layout.Library, new Size(488, 464), new Rectangle(0, 0, 3840, 2100)) == new Point(854, 1620), "quick-start panel aligns to the bottom right of the primary JW window");
             Check(StartupWindows.PanelLocation(new Rectangle(-2460, 170, 853, 1270), new Size(1000, 600), new Rectangle(-2560, 80, 2560, 1360)) == new Point(-2560, 840), "panel stays on the primary working area when wider than JW");
             Check(!defaults.QuickStartEnabled && defaults.MeetingId == "" && defaults.ProtectedMeetingPasscode == "", "quick start stays disabled for a new portable copy");
             Check(QuickStart.ValidId("123 4567 8901") && QuickStart.NormalizeId("123-456-789") == "123456789", "normalize formatted meeting IDs");

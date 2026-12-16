@@ -6,13 +6,13 @@ internal sealed class MeetingScheduleEditor : UserControl
     readonly ComboBox weekday, weekend;
     readonly MaskedTextBox weekdayTime, weekendTime;
     readonly NumericUpDown lead;
-    readonly CheckBox board;
+    readonly CheckBox board, manual, timer;
     readonly Label validation;
     sealed record DayOption(DayOfWeek Day, string Text) { public override string ToString() => Text; }
     public MeetingScheduleEditor(MeetingScheduleSettings settings, Func<MeetingMessages>? messages = null)
     {
         BackColor = Color.White; ForeColor = Color.FromArgb(27, 38, 57); Font = Theme.Font(10); AccessibleName = L.T("Spotkania");
-        AutoScaleMode = AutoScaleMode.Dpi; Size = new(476, 614);
+        AutoScaleMode = AutoScaleMode.Dpi; Size = new(476, 614); AutoScroll = true;
         enabled = new CheckBox { Text = L.T("Automatyczny start spotkania"), Location = new(24, 24), Size = new(426, 36), Font = Theme.Font(11, FontStyle.Bold), Checked = settings.Enabled };
         Controls.Add(enabled);
         AddText("Włączy Twoją kamerę, mikrofon i audio oraz wyciszy uczestników i zablokuje im włączanie mikrofonów.", 70, 67, 9);
@@ -30,16 +30,22 @@ internal sealed class MeetingScheduleEditor : UserControl
         var boardText = new Button { Text = L.T("Tekst planszy…"), Location = new(300, 420), Size = new(150, 30) };
         boardText.Click += (_, _) => { if (messages != null) { var owner = FindForm(); using var dialog = new BoardTextDialog(messages(), (int)lead.Value) { TopMost = owner?.TopMost == true }; dialog.ShowDialog(owner); } };
         Controls.Add(board); Controls.Add(boardText);
-        AddText("Tylko przy automatycznym starcie z harmonogramu.", 454, 24, 9);
-        void Follow() => board.Enabled = boardText.Enabled = enabled.Checked;
-        enabled.CheckedChanged += (_, _) => Follow(); Follow();
-        AddText("Godziny w formacie HH:mm, według czasu lokalnego komputera. Program i konferencja Zoom muszą być otwarte.", 492, 62, 9);
-        validation = new Label { Location = new(24, 560), Size = new(426, 48), ForeColor = Color.FromArgb(174, 45, 59), Font = Theme.Font(9) };
+        manual = new CheckBox { Text = L.T("Manualne rozpoczęcie spotkania"), Location = new(48, 454), Size = new(402, 30), Checked = settings.ManualStart };
+        Controls.Add(manual);
+        AddText("Po odliczaniu zapyta, czy rozpocząć spotkanie.", 486, 24, 9, left: 48);
+        AddText("Tylko przy automatycznym starcie z harmonogramu.", 516, 24, 9);
+        void Follow() { board.Enabled = boardText.Enabled = enabled.Checked; manual.Enabled = enabled.Checked && board.Checked; }
+        enabled.CheckedChanged += (_, _) => Follow(); board.CheckedChanged += (_, _) => Follow(); Follow();
+        AddText("Godziny w formacie HH:mm, według czasu lokalnego komputera. Program i konferencja Zoom muszą być otwarte.", 554, 74, 9);
+        validation = new Label { Location = new(24, 694), Size = new(426, 48), ForeColor = Color.FromArgb(174, 45, 59), Font = Theme.Font(9) };
         Controls.Add(validation);
+        timer = new CheckBox { Text = L.T("Odliczanie czasu spotkania"), Location = new(24, 632), Size = new(426, 30), Font = Theme.Font(10, FontStyle.Bold), Checked = settings.MeetingTimer };
+        Controls.Add(timer);
+        AddText("Panel pokaże czas od rozpoczęcia spotkania.", 664, 24, 9);
     }
-    void AddText(string key, int top, int height, float size, bool bold = false) => Controls.Add(new Label
+    void AddText(string key, int top, int height, float size, bool bold = false, int left = 24) => Controls.Add(new Label
     {
-        Text = L.T(key), Location = new(24, top), Size = new(426, height), BackColor = Color.Transparent,
+        Text = L.T(key), Location = new(left, top), Size = new(450 - left, height), BackColor = Color.Transparent,
         ForeColor = bold ? ForeColor : Color.FromArgb(75, 91, 112), Font = Theme.Font(size, bold ? FontStyle.Bold : FontStyle.Regular)
     });
     ComboBox DaySelector(DayOfWeek[] days, DayOfWeek selected, int top, string caption)
@@ -57,7 +63,7 @@ internal sealed class MeetingScheduleEditor : UserControl
     internal MeetingScheduleSettings Value => new()
     {
         Enabled = enabled.Checked, Weekday = ((DayOption)weekday.SelectedItem!).Day, Weekend = ((DayOption)weekend.SelectedItem!).Day,
-        WeekdayTime = weekdayTime.MaskCompleted ? weekdayTime.Text : "", WeekendTime = weekendTime.MaskCompleted ? weekendTime.Text : "", LeadMinutes = (int)lead.Value, Board = board.Checked
+        WeekdayTime = weekdayTime.MaskCompleted ? weekdayTime.Text : "", WeekendTime = weekendTime.MaskCompleted ? weekendTime.Text : "", LeadMinutes = (int)lead.Value, Board = board.Checked, ManualStart = manual.Checked, MeetingTimer = timer.Checked
     };
     internal bool ValidateSchedule()
     {

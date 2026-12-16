@@ -165,6 +165,16 @@ internal sealed class MeetingProgress : ProgressWindow
         RefreshRows();
     }
 
+    internal bool StoppedByUser { get; private set; }
+    internal void Stopped()
+    {
+        Finish(false);
+        StoppedByUser = true;
+        heading.Text = L.T("Zatrzymane przez użytkownika"); heading.ForeColor = Amber;
+        retry.Text = retry.AccessibleName = L.T("Kontynuuj rozpoczynanie");
+        retry.Width = dismiss.Left - retry.Left - 24;
+    }
+
     internal void Finish(bool success)
     {
         if (IsDisposed || finished) return;

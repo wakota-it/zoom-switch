@@ -158,6 +158,40 @@ internal static class NativeTests
                     Check(editor.ClientRectangle.Contains(board.Bounds) && editor.ClientRectangle.Contains(boardText.Bounds) &&
                         board.Top > leadBox.Bottom && !board.Bounds.IntersectsWith(boardText.Bounds) && !board.Enabled,
                         "board option fits below the lead time and waits for the automatic start");
+                    var manual = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Manualne rozpoczęcie spotkania"));
+                    var auto = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Automatyczny start spotkania"));
+                    auto.Checked = true; board.Checked = false;
+                    Check(!manual.Enabled && manual.Left > board.Left && manual.Top >= board.Bottom && editor.AutoScroll, "manual start sits under the board and needs it");
+                    board.Checked = true; manual.Checked = true;
+                    var timer = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Odliczanie czasu spotkania"));
+                    timer.Checked = true;
+                    Check(editor.Value.MeetingTimer && timer.Top > manual.Bottom, "meeting timer option is saved with the meetings settings");
+                    var windowsTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == L.T("Okna"));
+                    tabs.SelectedTab = windowsTab; Application.DoEvents();
+                    var fields = windowsTab.Controls.OfType<NumericUpDown>().ToDictionary(n => n.AccessibleName!);
+                    fields[L.T("JW Library")].Value = 40;
+                    Check(fields[L.T("Zoom")].Value == 60, "raising the JW share lowers the Zoom share");
+                    fields[L.T("Zoom")].Value = 75;
+                    Check(fields[L.T("JW Library")].Value == 25, "raising the Zoom share lowers the JW share");
+                    fields[L.T("Między oknami")].Value = 24; fields[L.T("Od prawej")].Value = 8;
+                    windowsTab.Controls.OfType<Button>().Single(b => b.Text == L.T("Przywróć domyślne")).PerformClick();
+                    Check(fields[L.T("JW Library")].Value == 33 && fields[L.T("Między oknami")].Value == 16 && fields[L.T("Od prawej")].Value == 0, "defaults restore today's layout");
+                    Check(windowsTab.Controls.Cast<Control>().All(c => windowsTab.ClientRectangle.Contains(c.Bounds)), "window layout fields fit in their tab");
+                    Check(Enumerable.Range(0, tabs.TabCount).All(i => TextRenderer.MeasureText(tabs.TabPages[i].Text, tabs.Font).Width + 8 <= tabs.GetTabRect(i).Width) &&
+                        fields.ContainsKey(L.T("Od góry")), "every tab caption fits its header without squeezing");
+                    Check(timer.Top - manual.Bottom < 200, "meeting timer follows the schedule notes without an empty gap");
+                    Check(tabs.GetTabRect(0).Left >= 0 && tabs.GetTabRect(tabs.TabCount - 1).Right <= tabs.ClientSize.Width && tabs.GetTabRect(0).Top == tabs.GetTabRect(tabs.TabCount - 1).Top, "all five tabs and their captions fit the tab strip");
+                    var restore = windowsTab.Controls.OfType<Button>().Single(b => b.Text == L.T("Przywróć domyślne"));
+                    Check(TextRenderer.MeasureText(restore.Text, restore.Font).Width + 16 <= restore.Width, "restore defaults caption fits");
+                    Check(manual.Enabled && editor.Value.ManualStart && L.T("Czy rozpocząć spotkanie?") != "" , "manual start is saved with the schedule");
+                }
+                using (var stopped = new MeetingProgress(true, null, board: true))
+                {
+                    stopped.StartPosition = FormStartPosition.Manual; stopped.Location = new(-30000, -30000); stopped.Show();
+                    stopped.Stopped();
+                    var resume = stopped.Controls.OfType<Button>().Single(b => b.Text == L.T("Kontynuuj rozpoczynanie"));
+                    Check(stopped.Controls.OfType<Label>().Any(l => l.Text == L.T("Zatrzymane przez użytkownika")) &&
+                        TextRenderer.MeasureText(resume.Text, resume.Font).Width + 16 <= resume.Width && resume.Right < stopped.Controls.OfType<Button>().Single(b => b.Text == L.T("Zamknij")).Left, "a countdown stopped by the host offers to continue starting");
                 }
                 foreach (bool start in new[] { true, false })
                 {

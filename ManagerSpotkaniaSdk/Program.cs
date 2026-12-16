@@ -107,6 +107,7 @@ internal sealed class Settings
     public string MeetingId { get; set; } = "";
     public string ProtectedMeetingPasscode { get; set; } = "";
     public MeetingScheduleSettings Schedule { get; set; } = new();
+    public WindowLayout Windows { get; set; } = new();
     public MeetingMessages Messages { get; set; } = new();
     public uint HotkeyModifiers { get; set; }
     public uint HotkeyKey { get; set; }

@@ -2,12 +2,14 @@ namespace Ekran;
 
 internal static class StartupWindows
 {
-    internal static (Rectangle Library, Rectangle Zoom) PrimaryBounds(Rectangle area, Size iconSpacing)
+    internal static (Rectangle Library, Rectangle Zoom) PrimaryBounds(Rectangle area, Size iconSpacing, WindowLayout layout)
     {
-        int margin = Math.Clamp(iconSpacing.Width, 0, area.Width / 4);
-        int top = area.Top + Math.Clamp(iconSpacing.Height, 0, area.Height / 4);
-        var library = new Rectangle(area.Left + margin, top, area.Width / 3, area.Bottom - top);
-        var zoom = Rectangle.FromLTRB(library.Right, top, area.Right, area.Bottom);
+        int left = Math.Clamp(layout.Left ?? iconSpacing.Width, 0, area.Width / 4), right = Math.Clamp(layout.Right, 0, area.Width / 4);
+        int gap = Math.Clamp(layout.Gap, 0, area.Width / 4), bottom = Math.Clamp(layout.Bottom, 0, area.Height / 4);
+        int top = area.Top + Math.Clamp(layout.Top ?? iconSpacing.Height, 0, area.Height / 4);
+        int jw = (area.Width - left - right - gap) * Math.Clamp(layout.JwPercent, 10, 90) / 100;
+        var library = new Rectangle(area.Left + left, top, jw, area.Bottom - bottom - top);
+        var zoom = Rectangle.FromLTRB(library.Right + gap, top, area.Right - right, area.Bottom - bottom);
         return (library, zoom);
     }
     internal static Point PanelLocation(Rectangle library, Size panel, Rectangle work) => new(
@@ -18,7 +20,7 @@ internal static class StartupWindows
     {
         var screen = Screen.PrimaryScreen;
         if (screen == null) return;
-        var anchor = PrimaryBounds(screen.WorkingArea, Native.DesktopIconSpacing(panel.Handle)).Library;
+        var anchor = PrimaryBounds(screen.WorkingArea, Native.DesktopIconSpacing(panel.Handle), Settings.Load().Windows).Library;
         if (!planned)
         {
             var library = Native.Windows().Where(h => Native.Class(h) == "ApplicationFrameWindow" && Native.Title(h).Contains("JW Library", StringComparison.OrdinalIgnoreCase) && Native.OnMonitor(h, screen) && Native.IsWindowVisible(h) && !Native.Cloaked(h)).ToArray();
@@ -125,7 +127,7 @@ internal static class StartupWindows
             timing?.Invoke("Participants opened from the toolbar");
         }
         progress?.Invoke(L.T("Ustawiam okna na monitorach…"));
-        var bounds = PrimaryBounds(screen.WorkingArea, Native.DesktopIconSpacing(library[0]));
+        var bounds = PrimaryBounds(screen.WorkingArea, Native.DesktopIconSpacing(library[0]), Settings.Load().Windows);
         Native.ShowWindowAsync(library[0], 9); Native.ShowWindowAsync(meeting[0], 9);
         token.WaitHandle.WaitOne(180); token.ThrowIfCancellationRequested();
         bool Near(Rectangle actual, Rectangle desired) => Math.Abs(actual.Left - desired.Left) <= 3 && Math.Abs(actual.Top - desired.Top) <= 3 && Math.Abs(actual.Width - desired.Width) <= 3 && Math.Abs(actual.Height - desired.Height) <= 3;
@@ -152,4 +154,15 @@ internal static class StartupWindows
         panels.FitHostTools();
         timing?.Invoke("Panel divider checked");
     }
+}
+
+// A small gap between the windows and above the taskbar keeps Zoom from shifting when sharing starts.
+internal sealed class WindowLayout
+{
+    public int JwPercent { get; set; } = 33;
+    public int Gap { get; set; } = 16;
+    public int Bottom { get; set; } = 16;
+    public int? Left { get; set; }
+    public int? Top { get; set; }
+    public int Right { get; set; }
 }

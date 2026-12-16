@@ -221,6 +221,7 @@ internal sealed class MainForm : Form
     MeetingProgress? checklist;
     readonly CancellationTokenSource meetingCancellation = new();
     bool meetingActive, meetingBusy, meetingConfirmOpen;
+    DateTime? meetingStartedAt;
     DateTime? boardUntil;
     CancellationTokenSource? boardCancellation;
     bool openingAttempted, openingConfirmed;
@@ -384,7 +385,7 @@ internal sealed class MainForm : Form
                 checklist.EnableRetry(conferenceOpen && !quickStarting && !meetingBusy && !meetingConfirmOpen &&
                     !settingsOpen && checklist.Starting != meetingActive);
             meeting.Visible = settings.MeetingControlEnabled;
-            meeting.Active = meetingActive; meeting.Enabled = boardUntil != null && !meetingConfirmOpen || !quickStarting && !meetingBusy && conferenceOpen;
+            meeting.Danger = meetingActive && !meetingBusy && boardUntil == null; meeting.Enabled = boardUntil != null && !meetingConfirmOpen || !quickStarting && !meetingBusy && conferenceOpen;
             // While Manager's own share runs, the same button turns red and stops it.
             bool ownShare = controller.ZoomLocked && controller.PreserveMonitorContents && !controller.SharePickerOpen;
             sharePresentation.Visible = !demo && !quickStarting && !meetingBusy && !switching &&
@@ -396,7 +397,7 @@ internal sealed class MainForm : Form
                 sharePresentation.Invalidate();
                 tooltips.SetToolTip(sharePresentation, ownShare ? null : L.T("Udostępnia w Zoom cały monitor prezentacji z dźwiękiem i optymalizacją wideo."));
             }
-            meeting.Text = boardUntil is DateTime until ? L.T("ODLICZANIE") + " " + MeetingScheduleSettings.Countdown(DateTime.Now, until) : L.T(meetingBusy ? "Zmieniam ustawienia…" : meetingActive ? "TRWA SPOTKANIE" : "ZACZNIJ SPOTKANIE");
+            meeting.Text = boardUntil is DateTime until ? L.T("ODLICZANIE") + " " + MeetingScheduleSettings.Countdown(DateTime.Now, until) : L.T(meetingBusy ? "Zmieniam ustawienia…" : meetingActive ? "ZAKOŃCZ SPOTKANIE" : "ZACZNIJ SPOTKANIE");
             meeting.AccessibleName = meeting.Text; meeting.Invalidate();
         }
         catch (Exception e) { notice = L.T("Nie udało się odczytać okien: ") + e.Message; hint.Text = notice; }
@@ -478,6 +479,14 @@ internal sealed class MainForm : Form
     {
         if (ending) return;
         var now = DateTime.Now;
+        if (settings.Schedule.MeetingTimer && meetingActive && meetingStartedAt is DateTime started)
+        {
+            countdown.Visible = countdownCaption.Visible = true;
+            countdownCaption.Text = L.T("Spotkanie uruchomione");
+            countdown.Text = MeetingScheduleSettings.Elapsed(now - started);
+            tooltips.SetToolTip(countdown, started.ToString("HH:mm"));
+            return;
+        }
         var next = settings.Schedule.UpcomingToday(now);
         countdown.Visible = countdownCaption.Visible = next != null;
         countdownCaption.Text = L.T("Do spotkania");
@@ -536,11 +545,13 @@ internal sealed class MainForm : Form
         using var dialog = new SettingsForm(settings, allowZoomSignIn: !demo) { TopMost = true };
         ProgressWindow.Yield = true;
         DialogResult result;
+        bool layoutChanged = false;
         try { result = dialog.ShowDialog(this); }
         finally { ProgressWindow.Yield = false; }
         if (result == DialogResult.OK)
         {
             if (settings.Monitor != dialog.Result.Monitor) controller.Release();
+            layoutChanged = System.Text.Json.JsonSerializer.Serialize(settings.Windows) != System.Text.Json.JsonSerializer.Serialize(dialog.Result.Windows);
             settings = dialog.Result;
             ZoomOAuth.ClientId = settings.ActiveClientId;
             TopMost = settings.PanelTopmost;
@@ -555,6 +566,7 @@ internal sealed class MainForm : Form
             catch (Exception e) { notice = L.T("Nie udało się zapisać ustawień obok EXE: ") + e.Message; }
         }
         settingsOpen = false; RegisterShortcut(); RefreshState(); RefreshCountdown();
+        if (layoutChanged && MeetingControls.MeetingOpen()) _ = ArrangeWindows(ask: false, primary: true);
     }
 
     async Task CheckMeetingSchedule()
@@ -582,7 +594,7 @@ internal sealed class MainForm : Form
     }
 
     // Puts JW and the second Zoom window right on the presentation monitor, then restores the chosen tile.
-    async Task ArrangeWindows(bool ask = true)
+    async Task ArrangeWindows(bool ask = true, bool primary = false)
     {
         if (demo || ending || quickStarting || settingsOpen || meetingBusy || meetingConfirmOpen || sharingBusy || switching) return;
         if (ask && !Ask(L.T("Ustaw okna"), L.T("Ponownie ustawić okna JW Library\noraz Zoom?"))) return;
@@ -591,8 +603,8 @@ internal sealed class MainForm : Form
         notice = L.T("Ustawiam okna na monitorach…"); hint.Text = notice;
         try
         {
-            await MeetingWorker.Run(ask ? "arrange-windows" : "arrange-zoom", _ => { }, meetingCancellation.Token, TimeSpan.FromSeconds(60));
-            notice = ask ? L.T("Okna ustawione.") : null;
+            await MeetingWorker.Run(ask || primary ? "arrange-windows" : "arrange-zoom", _ => { }, meetingCancellation.Token, TimeSpan.FromSeconds(60));
+            notice = ask || primary ? L.T("Okna ustawione.") : null;
         }
         catch (OperationCanceledException) { return; }
         catch (Exception e) { notice = ask ? e.Message : null; }
@@ -606,6 +618,17 @@ internal sealed class MainForm : Form
         using var confirm = ConfirmDialog(title, question, TopMost);
         meetingConfirmOpen = true;
         try { return confirm.ShowDialog(this) == DialogResult.Yes; }
+        finally { meetingConfirmOpen = false; }
+    }
+
+    bool AskStart()
+    {
+        using var confirm = ConfirmDialog(L.T("ZACZNIJ SPOTKANIE"), L.T("Czy rozpocząć spotkanie?"), true);
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        confirm.StartPosition = FormStartPosition.Manual;
+        confirm.Load += (_, _) => confirm.Location = new(area.Left + (area.Width - confirm.Width) / 2, area.Top + (area.Height - confirm.Height) / 2);
+        meetingConfirmOpen = true;
+        try { return confirm.ShowDialog() == DialogResult.Yes; }
         finally { meetingConfirmOpen = false; }
     }
 
@@ -629,7 +652,7 @@ internal sealed class MainForm : Form
         }
         bool activate = automatic || !meetingActive;
         if (automatic && meetingActive) return;
-        if (!automatic && !Ask(L.T(activate ? "ZACZNIJ SPOTKANIE" : "TRWA SPOTKANIE"), L.T(activate ? "Zaczynamy spotkanie?" : "Czy to koniec spotkania?"))) return;
+        if (!automatic && !Ask(L.T(activate ? "ZACZNIJ SPOTKANIE" : "ZAKOŃCZ SPOTKANIE"), L.T(activate ? "Zaczynamy spotkanie?" : "Czy to koniec spotkania?"))) return;
         meetingBusy = true; options.Enabled = false;
         notice = L.T("Sprawdzanie połączenia z Zoom") + "…"; RefreshState();
         checklist?.Dispose();
@@ -639,13 +662,14 @@ internal sealed class MainForm : Form
             if (window != checklist || activate == meetingActive || !MeetingControls.MeetingOpen()) return;
             // Repeat the same operation with the normal manual confirmation. Earlier
             // steps may have been rolled back, so re-check them against Zoom.
-            await ChangeMeetingMode();
+            // A countdown the host stopped continues straight away: they already chose to start.
+            await ChangeMeetingMode(automatic: window.StoppedByUser);
         };
         stepsButton.ForeColor = Theme.Purple;
         // A running checklist closed by the user leaves its header button lit, so it is easy to find again.
         window.VisibleChanged += (_, _) => { if (window == checklist) stepsButton.BackColor = !window.Visible && meetingBusy ? Color.FromArgb(65, 55, 100) : Theme.Bg; };
         window.Show();
-        var timings = new List<string>();
+        var timings = new TimedLog();
         string? chatWarning = null, spotlightWarning = null;
         async Task Announce()
         {
@@ -707,7 +731,12 @@ internal sealed class MainForm : Form
                 await Announce();
                 notice = chatWarning ?? L.T("Plansza z odliczaniem") + "…"; RefreshState();
                 await Until(due.MeetingAt, token, window, due.MeetingAt);
+                // The board stays shared at 00:00 until the host decides; "No" ends it like a cancelled countdown.
+                timings.Add("Countdown reached 00:00");
+                if (settings.Schedule.ManualStart && !AskStart()) throw new OperationCanceledException();
+                if (settings.Schedule.ManualStart) timings.Add("Host confirmed the start");
                 if (!shown.IsDisposed) await CountdownBoard.StopSharing(token, line => timings.Add(line));
+                timings.Add("Board share stopped");
                 shown.Dispose(); boardUntil = null; RefreshState();
                 // Zoom moves its second window off the shared screen; put it back before the meeting starts.
                 await Task.Delay(500, token);
@@ -743,6 +772,7 @@ internal sealed class MainForm : Form
                 window.Report(text);
                 notice = text + "…"; RefreshState();
             });
+            if (activate) meetingStartedAt = DateTime.Now;
             await MeetingWorker.Run(activate ? "start" : "stop", text => ((IProgress<string>)progress).Report(text), meetingCancellation.Token, timing: line => timings.Add(line));
             meetingActive = activate;
             pollRun++;
@@ -759,21 +789,29 @@ internal sealed class MainForm : Form
         catch (OperationCanceledException) when (boardUntil != null && !ending)
         {
             if (shown is { IsDisposed: false }) await CountdownBoard.StopSharing(meetingCancellation.Token, line => timings.Add(line));
-            window.Finish(false);
-            notice = L.T("Odliczanie przerwane.");
+            window.Stopped();
+            notice = L.T("Zatrzymane przez użytkownika");
             return;
         }
         catch (OperationCanceledException) { window.Dispose(); return; }
         catch (Exception e)
         {
             window.Finish(false);
+            timings.Add("Failed: " + e.Message);
             stepsButton.ForeColor = Color.FromArgb(255, 135, 140);
             notice = L.T("Nie udało się potwierdzić ustawień zebrania: ") + e.Message;
             return;
         }
         finally
         {
-            try { if (timings.Count > 0) File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "czas-spotkania.txt"), timings); } catch { }
+            // Keeps earlier runs: a failed start must not be overwritten by the next stop.
+            try
+            {
+                string log = Path.Combine(AppContext.BaseDirectory, "czas-spotkania.txt");
+                if (timings.Count > 0) File.WriteAllLines(log, (File.Exists(log) ? File.ReadAllLines(log) : [])
+                    .Append($"=== {DateTime.Now:yyyy-MM-dd HH:mm:ss} {(activate ? board != null ? "start z planszą" : "start" : "stop")}").Concat(timings).TakeLast(800));
+            }
+            catch { }
             shown?.Dispose(); boardUntil = null; boardCancellation?.Dispose(); boardCancellation = null;
             meetingBusy = false; stepsButton.BackColor = Theme.Bg; if (!ending) { options.Enabled = true; RefreshState(); }
         }
@@ -805,7 +843,7 @@ internal sealed class MainForm : Form
         try { await ZoomSdk.Run("state", "", line => active |= line == "@meeting-active", meetingCancellation.Token); }
         catch { return; }
         if (ending || meetingBusy || quickStarting) return;
-        meetingActive = active; RefreshState();
+        meetingActive = active; if (active) meetingStartedAt = DateTime.Now; RefreshState(); RefreshCountdown();
     }
     internal void BeginQuickStart()
     {
@@ -886,6 +924,8 @@ internal sealed class SettingsForm : Form
     readonly TabPage startTab = null!;
     readonly TabPage meetingsTab = null!;
     readonly MeetingScheduleEditor scheduleEditor = null!;
+    Func<WindowLayout> layoutValue = () => new();
+    internal static readonly Font TabFont = Theme.Font(10);
     readonly MeetingMessagesEditor messagesEditor = null!;
     readonly TabPage messagesTab = null!;
     readonly Label startValidation = null!;
@@ -948,6 +988,7 @@ internal sealed class SettingsForm : Form
             }
             Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, PanelTopmost = panelTopmost.Checked, QuickStartEnabled = quickStart.Checked, MeetingControlEnabled = meetingControl.Checked, HostToolsPanel = hostTools.Checked, PollEnabled = poll.Checked, PollMinutes = (int)pollMinutes.Value, MeetingId = QuickStart.NormalizeId(meetingId.Text), ZoomAccounts = accounts, ZoomAccount = zoomAccount.SelectedIndex, HotkeyKey = key, HotkeyModifiers = modifiers, Schedule = scheduleEditor.Value };
             Result.Messages = messagesEditor.Value;
+            Result.Windows = layoutValue();
             DialogResult = DialogResult.OK; Close();
         };
         foreach (Control control in Controls) { if (control.Top >= 318) control.Top += 37; control.Top += 72; }
@@ -957,12 +998,12 @@ internal sealed class SettingsForm : Form
         languages.SelectedIndex = value.Language == "en" ? 1 : value.Language == "ru" ? 2 : value.Language == "lt" ? 3 : 0;
         Controls.Add(languages);
 
-        tabs = new TabControl { Location = new(12, 12), Size = new(484, 659), ItemSize = new(118, 36), SizeMode = TabSizeMode.Fixed, DrawMode = TabDrawMode.OwnerDrawFixed };
+        tabs = new TabControl { Location = new(12, 12), Size = new(484, 659), ItemSize = new(0, 36), Font = TabFont, Padding = new Point(12, 4), DrawMode = TabDrawMode.OwnerDrawFixed };
         tabs.DrawItem += (_, e) =>
         {
             bool selected = e.Index == tabs.SelectedIndex;
             using var brush = new SolidBrush(selected ? Page : WindowBackground); e.Graphics.FillRectangle(brush, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, Font, e.Bounds, selected ? Blue : SecondaryInk, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, tabs.Font, e.Bounds, selected ? Blue : SecondaryInk, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             if (selected) { using var accent = new SolidBrush(Blue); e.Graphics.FillRectangle(accent, e.Bounds.Left + 12, e.Bounds.Bottom - 3, e.Bounds.Width - 24, 3); }
         };
         var general = new TabPage(L.T("Ogólne")) { BackColor = Theme.Bg };
@@ -973,9 +1014,37 @@ internal sealed class SettingsForm : Form
         messagesTab = new TabPage(L.T("Wiadomości")) { BackColor = Page };
         messagesEditor = new MeetingMessagesEditor(value, () => scheduleEditor.Value.LeadMinutes) { Dock = DockStyle.Fill };
         messagesTab.Controls.Add(messagesEditor);
+        var windowsTab = new TabPage(L.T("Okna")) { BackColor = Theme.Bg };
+        var icons = Native.DesktopIconSpacing(0); int iconWidth = icons.Width, iconHeight = icons.Height;
+        NumericUpDown Field(string caption, int x, int y, int max)
+        {
+            windowsTab.Controls.Add(Theme.Label(L.T(caption), x, y + 2, 150, 28, 10, Theme.Text));
+            var field = new NumericUpDown { Location = new(x + 150, y), Size = new(80, 29), Minimum = 0, Maximum = max, Font = Theme.Font(10), AccessibleName = L.T(caption) };
+            windowsTab.Controls.Add(field); return field;
+        }
+        windowsTab.Controls.Add(Theme.Label(L.T("Proporcje okien"), 24, 24, 420, 30, 11, Theme.Text, FontStyle.Bold));
+        var jwShare = Field("JW Library", 24, 62, 90); var zoomShare = Field("Zoom", 24, 100, 90);
+        windowsTab.Controls.Add(Theme.Label("%", 260, 64, 30, 28, 10, Theme.Text)); windowsTab.Controls.Add(Theme.Label("%", 260, 102, 30, 28, 10, Theme.Text));
+        jwShare.Minimum = zoomShare.Minimum = 10;
+        jwShare.ValueChanged += (_, _) => zoomShare.Value = 100 - jwShare.Value;
+        zoomShare.ValueChanged += (_, _) => jwShare.Value = 100 - zoomShare.Value;
+        windowsTab.Controls.Add(Theme.Label(L.T("Odstępy (w pikselach ekranu)"), 24, 156, 420, 30, 11, Theme.Text, FontStyle.Bold));
+        var gapField = Field("Między oknami", 24, 194, 800); var topField = Field("Od góry", 24, 232, 800); var bottomField = Field("Od dołu", 24, 270, 800);
+        var leftField = Field("Od lewej", 24, 308, 800); var rightField = Field("Od prawej", 24, 346, 800);
+        windowsTab.Controls.Add(Theme.Label(L.T("Proporcje dotyczą miejsca po odjęciu odstępów. Od lewej i od góry domyślnie zostają ikony pulpitu."), 24, 390, 420, 70, 9, Theme.Muted));
+        void ShowLayout(WindowLayout layout)
+        {
+            jwShare.Value = Math.Clamp(layout.JwPercent, 10, 90); gapField.Value = Math.Clamp(layout.Gap, 0, 800); bottomField.Value = Math.Clamp(layout.Bottom, 0, 800);
+            leftField.Value = Math.Clamp(layout.Left ?? iconWidth, 0, 800); topField.Value = Math.Clamp(layout.Top ?? iconHeight, 0, 800); rightField.Value = Math.Clamp(layout.Right, 0, 800);
+        }
+        ShowLayout(value.Windows);
+        var defaults = Theme.Button(L.T("Przywróć domyślne"), 24, 466, 300, 32); defaults.Click += (_, _) => ShowLayout(new()); windowsTab.Controls.Add(defaults);
+        layoutValue = () => new WindowLayout { JwPercent = (int)jwShare.Value, Gap = (int)gapField.Value, Bottom = (int)bottomField.Value, Left = (int)leftField.Value == iconWidth ? null : (int)leftField.Value, Top = (int)topField.Value == iconHeight ? null : (int)topField.Value, Right = (int)rightField.Value };
         var existing = Controls.Cast<Control>().Where(c => c != save && c != cancel).ToArray();
         foreach (var control in existing) general.Controls.Add(control);
-        tabs.TabPages.AddRange([general, startTab, meetingsTab, messagesTab]); Controls.Add(tabs);
+        tabs.TabPages.AddRange([general, startTab, meetingsTab, messagesTab, windowsTab]); Controls.Add(tabs);
+        // Headers are as wide as their captions; the pages keep the window's own font.
+        foreach (TabPage page in tabs.TabPages) page.Font = Font;
         cancel.Location = new(280, 685); save.Location = new(393, 685);
 
         quickStart = new CheckBox { Text = L.T("Szybki start"), Location = new(24, 24), Size = new(420, 30), Font = Theme.Font(12, FontStyle.Bold), ForeColor = Theme.Text, Checked = value.QuickStartEnabled };
@@ -1126,4 +1195,11 @@ internal sealed class SettingsForm : Form
     }
     sealed record MonitorOption(string Id, string Name) { public override string ToString() => Name; }
     sealed record LanguageOption(string Id, string Name) { public override string ToString() => Name; }
+}
+
+// Meeting log lines carry the time since the command began.
+internal sealed class TimedLog : List<string>
+{
+    readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    internal new void Add(string line) => base.Add($"{clock.ElapsedMilliseconds} ms: {line}");
 }
