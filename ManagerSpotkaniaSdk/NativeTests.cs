@@ -2,6 +2,7 @@ namespace Ekran;
 
 internal static class NativeTests
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(nint hwnd, out uint key, out byte alpha, out uint flags);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool ShowWindow(nint hwnd, int command);
     sealed class TestWindow : Form
@@ -75,6 +76,90 @@ internal static class NativeTests
             Check(StartupWindows.KeepProgressVisible(target.Handle) && !Covered(), "progress protection raises an already-topmost loader over a competing dialog");
             Check(Native.Bounds(target.Handle) == targetBounds && Native.Bounds(otherApp.Handle) == otherBounds && Native.Topmost(otherApp.Handle), "progress repair preserves both window positions and the other window's topmost flag");
             Check(StartupWindows.KeepProgressVisible(target.Handle) && !Covered(), "stable progress remains above the dialog");
+            using (var mirrorSource = new Form { StartPosition = FormStartPosition.Manual, Bounds = new(100, 100, 800, 500), Text = "Mirror source" })
+            {
+                mirrorSource.Show(); Application.DoEvents();
+                var before = Native.Bounds(mirrorSource.Handle); var placement = WindowPicker.Save(mirrorSource.Handle);
+                WindowPicker.Resize(mirrorSource.Handle); Application.DoEvents();
+                var fitted = MirrorWindow.ClientBounds(mirrorSource.Handle);
+                Check(Math.Abs(fitted.Width * 9 - fitted.Height * 16) <= 16 && fitted.Width >= 1000, $"a shown window gets a 16:9 client area ({fitted.Size})");
+                WindowPicker.Restore(mirrorSource.Handle, placement); Application.DoEvents();
+                Check(Native.Bounds(mirrorSource.Handle) == before, "ending the show puts the window back where it was");
+                using var mirror = new MirrorWindow(mirrorSource.Handle, new Rectangle(-30000, -30000, 1280, 720), showCursor: true);
+                bool closed = false; mirror.SourceClosed += () => closed = true;
+                mirror.Show(); Application.DoEvents();
+                Check(mirror.Registered && mirror.Destination == MirrorRules.Letterbox(MirrorWindow.ClientBounds(mirrorSource.Handle).Size, new(0, 0, 1280, 720)) && mirror.TopMost, "the mirror shows the window live, letterboxed on the presentation screen");
+                using (var curtain = new FadeWindow(new Rectangle(-30000, -30000, 1280, 720)))
+                using (var later = new MirrorWindow(mirrorSource.Handle, new Rectangle(-30000, -30000, 1280, 720), showCursor: false))
+                {
+                    curtain.Show(); later.Show(); Native.Layer(curtain.Handle, true);
+                    for (int i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(20); }
+                    var order = Native.Windows();
+                    Check(order.IndexOf(curtain.Handle) < order.IndexOf(later.Handle), "a mirror shown during a fade stays under the black curtain");
+                }
+                using (var hoverTarget = new Form { StartPosition = FormStartPosition.Manual, Bounds = new(-30000, -30000, 400, 300), TopMost = true, Text = "Hover target" })
+                using (var frame = new HighlightFrame())
+                {
+                    hoverTarget.Show(); Application.DoEvents();
+                    var visible = Native.VisibleBounds(hoverTarget.Handle);
+                    Check(WindowPicker.Hovered(new(visible.Left + 50, visible.Top + 50), []) == hoverTarget.Handle && WindowPicker.Hovered(new(visible.Left + 50, visible.Top + 50), [hoverTarget.Handle]) != hoverTarget.Handle, "the picker finds the window under the cursor, skipping its own overlays");
+                    frame.Place(visible); frame.Show(); Application.DoEvents();
+                    Check(Native.Bounds(frame.Handle).Contains(visible) && (Native.GetStyle(frame.Handle, -20) & 0x20) != 0 && frame.TopMost && GetLayeredWindowAttributes(frame.Handle, out _, out byte alpha, out _) && alpha > 200, "the highlight frame rings the window without catching the click");
+                }
+                using (var browser = new Form { StartPosition = FormStartPosition.Manual, Bounds = new(120, 120, 900, 600), Text = "Browser" })
+                {
+                    var page = new RichTextBox { Dock = DockStyle.Fill, Text = "Strona" };
+                    browser.Controls.Add(page); browser.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 90, BackColor = Color.Gray });
+                    browser.Show(); Application.DoEvents();
+                    var pageBounds = page.RectangleToScreen(page.ClientRectangle);
+                    var found = WindowPicker.PageArea(browser.Handle);
+                    Check(found is Rectangle area && area.Contains(pageBounds.Left + 5, pageBounds.Top + 5) && area.Top >= pageBounds.Top - 4 && area.Height <= pageBounds.Height + 8, $"the page area is found without the toolbar ({found} vs {pageBounds})");
+                    WindowPicker.Resize(browser.Handle, pageOnly: true); Application.DoEvents();
+                    var fittedPage = WindowPicker.PageArea(browser.Handle) ?? Rectangle.Empty;
+                    Check(Math.Abs(fittedPage.Width * 9 - fittedPage.Height * 16) <= 48 && fittedPage.Width >= 1000, $"page-only makes the page itself 16:9 ({fittedPage.Size})");
+                    using var pageMirror = new MirrorWindow(browser.Handle, new Rectangle(-30000, -30000, 1280, 720), showCursor: false, pageOnly: true);
+                    pageMirror.Show();
+                    for (int i = 0; i < 60 && pageMirror.Destination != MirrorRules.Letterbox(fittedPage.Size, new(0, 0, 1280, 720)); i++) { Application.DoEvents(); Thread.Sleep(30); }
+                    Check(pageMirror.Destination == MirrorRules.Letterbox(fittedPage.Size, new(0, 0, 1280, 720)), "the mirror shows only the page");
+                }
+                var slowWatch = System.Diagnostics.Stopwatch.StartNew();
+                Check(WindowPicker.Within(() => { Thread.Sleep(5000); return new Rectangle(1, 1, 100, 100); }, 300) == null && slowWatch.ElapsedMilliseconds < 1500 && WindowPicker.Within(() => new Rectangle(1, 1, 100, 100), 300) == new Rectangle(1, 1, 100, 100), "a program that does not answer where its page is cannot hang Manager");
+                using (var slowSource = new Form { StartPosition = FormStartPosition.Manual, Bounds = new(140, 140, 800, 450), Text = "Slow document" })
+                {
+                    slowSource.Show(); Application.DoEvents();
+                    using var slowMirror = new MirrorWindow(slowSource.Handle, new Rectangle(-30000, -30000, 1280, 720), showCursor: false, pageOnly: true, pageArea: _ => { Thread.Sleep(10000); return null; });
+                    slowMirror.Show();
+                    long longest = 0; var loop = System.Diagnostics.Stopwatch.StartNew();
+                    while (loop.ElapsedMilliseconds < 2600) { var step = System.Diagnostics.Stopwatch.StartNew(); Application.DoEvents(); Thread.Sleep(10); longest = Math.Max(longest, step.ElapsedMilliseconds); }
+                    Check(longest < 400 && slowMirror.Destination == MirrorRules.Letterbox(MirrorWindow.ClientBounds(slowSource.Handle).Size, new(0, 0, 1280, 720)), $"a slow page lookup keeps the mirror live and shows the whole window (longest pause {longest} ms)");
+                }
+                using (var arrow = new CursorOverlay())
+                {
+                    arrow.StartPosition = FormStartPosition.Manual; arrow.Location = new(-30000, -30000); arrow.Show(); Application.DoEvents();
+                    using var drawn = new Bitmap(arrow.Width, arrow.Height); arrow.DrawToBitmap(drawn, new(0, 0, arrow.Width, arrow.Height));
+                    var colors = new HashSet<int>(); for (int x = 0; x < drawn.Width; x++) for (int y = 0; y < drawn.Height; y++) colors.Add(drawn.GetPixel(x, y).ToArgb() & 0xFFFFFF);
+                    Check(colors.SetEquals([0xFF00FF, 0xFFFFFF, 0x000000]) && arrow.Height >= 30, "the drawn cursor is a solid white arrow with a black outline (" + string.Join(",", colors.Select(c => c.ToString("X6"))) + ")");
+                }
+                var escTimer = new System.Windows.Forms.Timer { Interval = 300 };
+                escTimer.Tick += (_, _) => { escTimer.Stop(); var picker = Application.OpenForms.Cast<Form>().LastOrDefault(f => f.Cursor == Cursors.Cross); if (picker != null) Native.PostMessage(picker.Handle, 0x0100, 0x1B, 0); };
+                using (var owner = new Form { StartPosition = FormStartPosition.Manual, Bounds = new(200, 200, 300, 200) })
+                {
+                    owner.Show(); escTimer.Start();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    Check(WindowPicker.Pick(owner, null) == 0 && watch.ElapsedMilliseconds < 3000, "Esc ends choosing a window");
+                }
+                escTimer.Dispose();
+                using (var ask = new MirrorConfirm(mirrorSource.Handle, "Mirror source"))
+                {
+                    ask.StartPosition = FormStartPosition.Manual; ask.Location = new(-30000, -30000); ask.Show(); Application.DoEvents();
+                    var preview = ask.Controls.OfType<Panel>().Single();
+                    Check(ask.Registered && ask.Controls.OfType<Label>().All(l => l.Top >= preview.Bottom) && ask.Controls.OfType<Button>().All(b => ask.ClientRectangle.Contains(b.Bounds) && b.Top > preview.Bottom),
+                        "the show question has a live thumbnail of the clicked window above it");
+                }
+                mirrorSource.Close();
+                for (int i = 0; i < 25 && !closed; i++) { Thread.Sleep(40); Application.DoEvents(); }
+                Check(closed, "closing the shown window ends the mirror");
+            }
             foreach (var language in new[] { "pl", "en", "ru", "lt" })
             {
                 L.Set(language);
@@ -89,6 +174,10 @@ internal static class NativeTests
                     Check(meeting.Top - share.Bottom >= 8 && share.Width - content >= 40,
                         "share button keeps a gap above the meeting button and side margins around its label in " + language);
                     var brand = panel.Controls.OfType<Label>().Single(label => label.Text == ZoomSdk.Title);
+                    var headerIcons = panel.Controls.OfType<HeaderButton>().ToArray();
+                    var mirrorTile = panel.Controls.OfType<MirrorTile>().Single();
+                    Check(headerIcons.Length == 4 && headerIcons.Any(b => b.AccessibleName == L.T("Pokaż okno")) && headerIcons.All(b => panel.ClientRectangle.Contains(b.Bounds) && headerIcons.All(o => o == b || !o.Bounds.IntersectsWith(b.Bounds)))
+                        && !mirrorTile.Visible && mirrorTile.Bounds == Rectangle.Union(panel.Controls.OfType<SourceButton>().First().Bounds, panel.Controls.OfType<SourceButton>().Last().Bounds), "the show-window icon sits in the header and its tile waits hidden in " + language);
                     L.Set(language); // the panel reloads the saved language; check the requested one
                     Check(ZoomSdk.Title == language switch { "en" => "MEETING MANAGER SDK", "ru" => "МЕНЕДЖЕР ВСТРЕЧИ SDK", "lt" => "SUSITIKIMO VALDYTOJAS SDK", _ => "MANAGER SPOTKANIA SDK" } &&
                         TextRenderer.MeasureText(ZoomSdk.Title, brand.Font).Width <= brand.Width, "program name is translated and fits the header in " + language);
@@ -155,7 +244,7 @@ internal static class NativeTests
                     var board = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Plansza z odliczaniem"));
                     var boardText = editor.Controls.OfType<Button>().Single(button => button.Text == L.T("Tekst planszy…"));
                     var leadBox = editor.Controls.OfType<NumericUpDown>().Single();
-                    Check(editor.ClientRectangle.Contains(board.Bounds) && editor.ClientRectangle.Contains(boardText.Bounds) &&
+                    Check(editor.DisplayRectangle.Contains(board.Bounds) && editor.DisplayRectangle.Contains(boardText.Bounds) &&
                         board.Top > leadBox.Bottom && !board.Bounds.IntersectsWith(boardText.Bounds) && !board.Enabled,
                         "board option fits below the lead time and waits for the automatic start");
                     var manual = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Manualne rozpoczęcie spotkania"));
@@ -166,6 +255,24 @@ internal static class NativeTests
                     var timer = editor.Controls.OfType<CheckBox>().Single(box => box.Text == L.T("Odliczanie czasu spotkania"));
                     timer.Checked = true;
                     Check(editor.Value.MeetingTimer && timer.Top > manual.Bottom, "meeting timer option is saved with the meetings settings");
+                    var onceDate = editor.Controls.OfType<DateTimePicker>().Single();
+                    var onceTime = editor.Controls.OfType<MaskedTextBox>().Single(f => f.AccessibleName == L.T("Jednorazowe spotkania") + " HH:mm");
+                    var onceList = editor.Controls.OfType<ListBox>().Single();
+                    Button OnceButton(string key) => editor.Controls.OfType<Button>().Single(b => b.Text == L.T(key));
+                    onceDate.Value = DateTime.Today.AddDays(30); onceTime.Text = "10:00"; OnceButton("Dodaj").PerformClick();
+                    onceDate.Value = DateTime.Today.AddDays(20); onceTime.Text = "09:30"; OnceButton("Dodaj").PerformClick();
+                    Check(editor.Value.OneTime.SequenceEqual([DateTime.Today.AddDays(20).AddMinutes(570), DateTime.Today.AddDays(30).AddHours(10)]) && onceList.Items.Count == 2, "one-time meetings are added in date order");
+                    onceList.SelectedIndex = 1;
+                    Check(onceDate.Value.Date == DateTime.Today.AddDays(30) && onceTime.Text == "10:00", "choosing a one-time meeting fills the fields for editing");
+                    onceTime.Text = "11:15"; OnceButton("Zapisz zmianę").PerformClick();
+                    Check(editor.Value.OneTime[1] == DateTime.Today.AddDays(30).AddMinutes(675) && onceList.Items.Count == 2, "editing changes the chosen one-time meeting");
+                    onceList.SelectedIndex = 0; OnceButton("Usuń").PerformClick();
+                    Check(editor.Value.OneTime.SequenceEqual([DateTime.Today.AddDays(30).AddMinutes(675)]), "removing deletes the chosen one-time meeting");
+                    var onceControls = new Control[] { onceDate, onceTime, onceList, OnceButton("Dodaj"), OnceButton("Zapisz zmianę"), OnceButton("Usuń") };
+                    Check(onceControls.All(c => editor.Controls.Cast<Control>().All(o => o == c || !o.Bounds.IntersectsWith(c.Bounds))) && onceList.Top > editor.Controls.OfType<ComboBox>().Max(c => c.Bottom)
+                        && onceControls.OfType<Button>().All(b => TextRenderer.MeasureText(b.Text, b.Font).Width + 8 <= b.Width), "one-time meeting controls sit under the weekend day without overlapping");
+                    using (var past = new MeetingScheduleEditor(new() { OneTime = [DateTime.Now.AddDays(-1), DateTime.Now.AddDays(1)] }))
+                        Check(past.Value.OneTime.Count == 1, "past one-time meetings disappear");
                     var windowsTab = tabs.TabPages.Cast<TabPage>().Single(tab => tab.Text == L.T("Okna"));
                     tabs.SelectedTab = windowsTab; Application.DoEvents();
                     var fields = windowsTab.Controls.OfType<NumericUpDown>().ToDictionary(n => n.AccessibleName!);
@@ -176,7 +283,12 @@ internal static class NativeTests
                     fields[L.T("Między oknami")].Value = 24; fields[L.T("Od prawej")].Value = 8;
                     windowsTab.Controls.OfType<Button>().Single(b => b.Text == L.T("Przywróć domyślne")).PerformClick();
                     Check(fields[L.T("JW Library")].Value == 33 && fields[L.T("Między oknami")].Value == 16 && fields[L.T("Od prawej")].Value == 0, "defaults restore today's layout");
-                    Check(windowsTab.Controls.Cast<Control>().All(c => windowsTab.ClientRectangle.Contains(c.Bounds)), "window layout fields fit in their tab");
+                    var mirrorCursor = windowsTab.Controls.OfType<CheckBox>().Single(b => b.Text == L.T("Pokazuj kursor na drugim ekranie"));
+                    Check(!mirrorCursor.Checked && TextRenderer.MeasureText(mirrorCursor.Text, mirrorCursor.Font).Width + 24 <= mirrorCursor.Width, "the mirror cursor option is off by default and fits");
+                    var pageOnlyBox = windowsTab.Controls.OfType<CheckBox>().Single(b => b.Text == L.T("Ukrywaj panel sterowania udostępnianego okna"));
+                    var pageHint = windowsTab.Controls.OfType<Label>().Single(l => l.Text == L.T("W przeglądarce: tylko strona, bez kart i paska adresu."));
+                    Check(!pageOnlyBox.Checked && TextRenderer.MeasureText(pageOnlyBox.Text, pageOnlyBox.Font).Width + 24 <= pageOnlyBox.Width && TextRenderer.MeasureText(pageHint.Text, pageHint.Font, new Size(pageHint.Width, 0), TextFormatFlags.WordBreak).Height <= pageHint.Height, "the hide-controls option is off by default and its texts fit in " + L.Language);
+                    Check(windowsTab.Controls.Cast<Control>().All(c => windowsTab.ClientRectangle.Contains(c.Bounds)), $"window layout fields fit in their tab (bottom {windowsTab.Controls.Cast<Control>().Max(c => c.Bottom)} of {windowsTab.ClientSize})");
                     Check(Enumerable.Range(0, tabs.TabCount).All(i => TextRenderer.MeasureText(tabs.TabPages[i].Text, tabs.Font).Width + 8 <= tabs.GetTabRect(i).Width) &&
                         fields.ContainsKey(L.T("Od góry")), "every tab caption fits its header without squeezing");
                     Check(timer.Top - manual.Bottom < 200, "meeting timer follows the schedule notes without an empty gap");

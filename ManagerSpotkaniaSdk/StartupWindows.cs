@@ -81,7 +81,7 @@ internal static class StartupWindows
             if (windows.Any(h => Native.HasChild(h, "ZPControlPanelClass")) && candidates.Length == 1) { secondary = candidates[0]; break; }
             token.WaitHandle.WaitOne(100);
         }
-        if (secondary == 0) throw new InvalidOperationException(L.T("Nie znaleziono dodatkowego okna Zoom. Włącz Podwójne okno i umieść je na tym monitorze."));
+        if (secondary == 0) throw new InvalidOperationException(L.T("Nie znaleziono dodatkowego okna Zoom. Włącz drugi ekran Zoom i umieść go na tym monitorze."));
         Native.GetWindowThreadProcessId(secondary, out uint pid);
         var target = new Target(secondary, pid, Native.Class(secondary), Source.Zoom);
         bool FullScreen() => FullScreenOn(secondary, screen);

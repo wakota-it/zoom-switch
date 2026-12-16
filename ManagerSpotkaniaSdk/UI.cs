@@ -102,15 +102,15 @@ internal sealed class SourceButton : Button
 
 internal sealed class HeaderButton : Button
 {
-    readonly bool checklist, windows;
-    internal HeaderButton(bool checklist = false, bool windows = false)
+    readonly bool checklist, windows, mirror;
+    internal HeaderButton(bool checklist = false, bool windows = false, bool mirror = false)
     {
-        this.checklist = checklist; this.windows = windows;
+        this.checklist = checklist; this.windows = windows; this.mirror = mirror;
         FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
         BackColor = Theme.Bg; ForeColor = Theme.Muted;
         FlatAppearance.MouseOverBackColor = Theme.Surface;
         FlatAppearance.MouseDownBackColor = Color.FromArgb(37, 45, 61);
-        Cursor = Cursors.Hand; AccessibleName = L.T(windows ? "Ustaw okna" : checklist ? "Lista kroków spotkania" : "Ustawienia");
+        Cursor = Cursors.Hand; AccessibleName = L.T(mirror ? "Pokaż okno" : windows ? "Ustaw okna" : checklist ? "Lista kroków spotkania" : "Ustawienia");
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
     protected override void OnPaint(PaintEventArgs e)
@@ -118,6 +118,16 @@ internal sealed class HeaderButton : Button
         base.OnPaint(e);
         var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
         float cx = Width / 2f, cy = Height / 2f, radius = Math.Min(Width, Height) * 0.27f;
+        if (mirror)
+        {
+            // A window with an arrow pointing to the presentation screen.
+            g.TranslateTransform(cx, cy);
+            g.ScaleTransform(radius / 11f, radius / 11f);
+            using var pen = new Pen(ForeColor, 2f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawRectangle(pen, -12, -9, 18, 14); g.DrawLine(pen, -12, -5, 6, -5);
+            g.DrawLine(pen, 2, 10, 12, 0); g.DrawLines(pen, new PointF[] { new(6, 0), new(12, 0), new(12, 6) });
+            return;
+        }
         if (windows)
         {
             // Two monitors: the presentation screen behind the main one.
@@ -154,6 +164,25 @@ internal sealed class HeaderButton : Button
         gear.AddEllipse(cx - hole, cy - hole, hole * 2, hole * 2);
         using var fill = new SolidBrush(ForeColor); g.FillPath(fill, gear);
     }
+}
+
+// Replaces the JW Library and Zoom tiles while a window is shown on the presentation monitor.
+internal sealed class MirrorTile : Button
+{
+    readonly Font captionFont = Theme.Font(13, FontStyle.Bold), detailFont = Theme.Font(10);
+    internal MirrorTile(Rectangle bounds) { Bounds = bounds; FlatStyle = FlatStyle.Flat; Cursor = Cursors.Hand; Visible = false; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Theme.Bg);
+        using var path = new GraphicsPath(); path.AddRoundedRectangle(new RectangleF(1, 1, Width - 2, Height - 2), new SizeF(18, 18));
+        using var fill = new SolidBrush(Color.FromArgb(18, 48, 52)); using var border = new Pen(Theme.Cyan, 2);
+        g.FillPath(fill, path); g.DrawPath(border, path);
+        using var dot = new SolidBrush(Theme.Cyan); g.FillEllipse(dot, Width - 32, 24, 9, 9);
+        TextRenderer.DrawText(g, Text, captionFont, new Rectangle(22, 24, Width - 64, 34), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        TextRenderer.DrawText(g, L.T("Pokazuję to okno na monitorze prezentacji."), detailFont, new Rectangle(22, 60, Width - 40, 24), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, L.T("Zakończ udostępnianie"), captionFont, new Rectangle(22, 92, Width - 40, 30), Color.FromArgb(255, 107, 107), TextFormatFlags.Left);
+    }
+    protected override void Dispose(bool disposing) { if (disposing) { captionFont.Dispose(); detailFont.Dispose(); } base.Dispose(disposing); }
 }
 
 internal sealed class MeetingButton : Button
@@ -215,7 +244,10 @@ internal sealed class MainForm : Form
     readonly SelectionHints selectionHints = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     readonly SourceButton library, zoom;
-    readonly HeaderButton options, stepsButton, windowsButton;
+    readonly HeaderButton options, stepsButton, windowsButton, mirrorButton;
+    readonly MirrorTile mirrorTile;
+    MirrorWindow? mirror;
+    WindowPicker.Placement mirrorPlacement;
     readonly MeetingButton meeting;
     readonly MeetingButton sharePresentation;
     MeetingProgress? checklist;
@@ -255,6 +287,9 @@ internal sealed class MainForm : Form
         var work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1200, 800);
         Location = new(work.Left + Math.Max(0, (work.Width - Width) / 2), work.Top + Math.Max(0, (work.Height - Height) / 2));
         Controls.Add(Theme.Label(ZoomSdk.Title, 26, 22, 225, 23, 9, Theme.Muted, FontStyle.Bold));
+        mirrorButton = new HeaderButton(mirror: true) { Location = new(284, 13), Size = new(40, 40), TabIndex = 3 };
+        Controls.Add(mirrorButton); tooltips.SetToolTip(mirrorButton, mirrorButton.AccessibleName);
+        mirrorButton.Click += async (_, _) => await ShowWindow();
         windowsButton = new HeaderButton(windows: true) { Location = new(330, 13), Size = new(40, 40), TabIndex = 2 };
         Controls.Add(windowsButton); tooltips.SetToolTip(windowsButton, windowsButton.AccessibleName);
         windowsButton.Click += async (_, _) => await ArrangeWindows();
@@ -274,6 +309,8 @@ internal sealed class MainForm : Form
         library = new("JW Library", L.T("Materiały i multimedia"), Theme.Purple, new(26, 144, 210, 135));
         zoom = new("Zoom", L.T("Obraz ze spotkania"), Theme.ZoomBlue, new(252, 144, 210, 135));
         Controls.Add(library); Controls.Add(zoom);
+        mirrorTile = new MirrorTile(new(26, 144, 436, 135)) { AccessibleName = L.T("Zakończ udostępnianie") }; Controls.Add(mirrorTile);
+        mirrorTile.Click += async (_, _) => await EndMirror();
         library.Click += async (_, _) => await Choose(Source.Library);
         zoom.Click += async (_, _) => await Choose(Source.Zoom);
         state = Theme.Label(L.T("Wybierz okno, które ma być na wierzchu"), 26, 298, 436, 24, 10, Theme.Text, FontStyle.Bold); Controls.Add(state);
@@ -333,6 +370,7 @@ internal sealed class MainForm : Form
             ending = true; meetingCancellation.Cancel(); checklist?.Dispose(); timer.Stop(); scheduleTimer.Stop(); countdownTimer.Stop(); foreach (nint h in hooks) Native.UnhookWinEvent(h); hooks.Clear();
             Native.UnregisterHotKey(Handle, 1); controller.Dispose(); selectionHints.Dispose(); tooltips.Dispose();
             foreach (var window in demoWindows) window.Close();
+            StopMirror();
         };
     }
 
@@ -351,6 +389,7 @@ internal sealed class MainForm : Form
         try
         {
             controller.Scan(settings);
+            if (mirror != null) controller.Paused = true; // the shown window owns the presentation monitor
             if (!controller.ZoomLocked) controller.PreserveMonitorContents = false;
             // Zoom moves its second window off a shared monitor; put it back once the share ends.
             // When the share ends during a checklist the restore waits until the panel is idle.
@@ -363,12 +402,20 @@ internal sealed class MainForm : Form
             if (!demo) selectionHints.Update(controller.Screen, settings.HideZoomSelectionHints && !controller.PreserveMonitorContents);
             monitorLabel.Text = controller.Screen is Screen s ? $"{(demo ? L.T("TRYB TESTOWY  ·  ") : "")}{s.DeviceName.Replace("\\\\.\\", "")}  ·  {s.Bounds.Width} × {s.Bounds.Height}" : L.T("Drugi monitor nie jest dostępny");
             library.Chosen = controller.Selected == Source.Library; zoom.Chosen = controller.Selected == Source.Zoom;
+            library.Visible = zoom.Visible = mirror == null; mirrorTile.Visible = mirror != null; mirrorButton.Enabled = windowsButton.Enabled = mirror == null;
+            if (mirror != null && controller.Screen is Screen shown)
+            {
+                // Keep the mirror above other programs; Zoom's own share frame is left alone while it shares.
+                bool locked = controller.ZoomLocked;
+                var above = Native.Windows().Where(h => h == mirror.Handle || Native.GetWindowThreadProcessId(h, out uint owner) != 0 && owner != Environment.ProcessId && !(locked && Native.ProcessName(h).Equals("Zoom", StringComparison.OrdinalIgnoreCase)));
+                if (Rules.IsCovered(mirror.Handle, shown.Bounds, Native.Layers(above, shown.Bounds))) Native.Raise(mirror.Handle);
+            }
             library.Enabled = !quickStarting;
             zoom.Enabled = !quickStarting && !controller.ZoomLocked;
             tooltips.SetToolTip(zoom, controller.ZoomLocked ? controller.ZoomLockMessage : null);
             library.Invalidate(); zoom.Invalidate();
-            state.Text = controller.Selected != Source.None && !controller.Confirmed ? L.T("Wysuwam wybrane okno…") : controller.Selected switch { Source.Library => L.T("●  Na wierzchu: JW Library"), Source.Zoom => L.T("●  Na wierzchu: Zoom"), _ => L.T("Wybierz okno, które ma być na wierzchu") };
-            state.ForeColor = controller.Selected == Source.Zoom ? Theme.ZoomText : controller.Selected == Source.Library ? Theme.Purple : Theme.Text;
+            state.Text = mirror != null ? L.T("●  Na wierzchu: pokazywane okno") : controller.Selected != Source.None && !controller.Confirmed ? L.T("Wysuwam wybrane okno…") : controller.Selected switch { Source.Library => L.T("●  Na wierzchu: JW Library"), Source.Zoom => L.T("●  Na wierzchu: Zoom"), _ => L.T("Wybierz okno, które ma być na wierzchu") };
+            state.ForeColor = mirror != null ? Theme.Cyan : controller.Selected == Source.Zoom ? Theme.ZoomText : controller.Selected == Source.Library ? Theme.Purple : Theme.Text;
             bool ready = controller.Selected != Source.None && controller.Pair.Library != null && controller.Pair.Zoom != null &&
                 (controller.Message == controller.Pair.Message || controller.Message == L.T("Na wierzchu: JW Library") || controller.Message == L.T("Na wierzchu: Zoom"));
             hint.Text = notice ?? (ready ? "" : controller.Message);
@@ -406,7 +453,7 @@ internal sealed class MainForm : Form
 
     async Task Choose(Source source)
     {
-        if (sharingBusy) return;
+        if (sharingBusy || mirror != null) return;
         startupChoicePending = false;
         if (controller.ZoomLocked && source == Source.Library) return;
         // An active JW tile stays selected; clicking the active Zoom tile brings JW back.
@@ -538,6 +585,61 @@ internal sealed class MainForm : Form
         else if (settings.MinimizePanel && notice == null) WindowState = FormWindowState.Minimized;
     }
 
+    async Task ShowWindow()
+    {
+        if (mirror != null || switching || sharingBusy || quickStarting) return;
+        if (controller.Screen is not Screen screen || screen.Primary) { notice = L.T("Drugi monitor nie jest dostępny"); RefreshState(); return; }
+        nint picked = WindowPicker.Pick(this, screen);
+        if (picked == 0) return;
+        if (!WindowPicker.Pickable(picked, screen)) { notice = L.T("Tego okna nie można pokazać."); RefreshState(); return; }
+        string title = Native.Title(picked);
+        using (var confirm = new MirrorConfirm(picked, title.Length > 60 ? title[..60] + "…" : title) { TopMost = true, StartPosition = FormStartPosition.Manual })
+        {
+            confirm.Load += (_, _) => confirm.Location = MirrorRules.Above(Bounds, confirm.Size, Screen.FromControl(this).WorkingArea);
+            meetingConfirmOpen = true;
+            try { if (confirm.ShowDialog(this) != DialogResult.Yes || !Native.IsWindow(picked)) return; }
+            finally { meetingConfirmOpen = false; }
+        }
+        mirrorPlacement = WindowPicker.Save(picked);
+        WindowPicker.Resize(picked, settings.MirrorPageOnly);
+        controller.Paused = true; notice = null; mirrorTile.Text = title;
+        void Start()
+        {
+            mirror = new MirrorWindow(picked, screen.Bounds, settings.MirrorCursor, settings.MirrorPageOnly);
+            mirror.SourceClosed += () => BeginInvoke(async () => await EndMirror());
+            mirror.Show();
+        }
+        await Faded(screen, Start);
+        Native.SetForegroundWindow(picked);
+        RefreshState();
+    }
+    // Runs the change behind the black curtain when "Płynne przejście przez czerń" is on.
+    async Task Faded(Screen screen, Action change)
+    {
+        if (!settings.Fade) { change(); return; }
+        switching = true;
+        try { using var curtain = new FadeWindow(screen.Bounds); await curtain.Animate(Math.Clamp(settings.Duration, 180, 1000), change); }
+        finally { switching = false; }
+    }
+    // Closes the mirror and puts the window back; returns false when nothing was shown.
+    bool StopMirror()
+    {
+        if (mirror is not MirrorWindow shown) return false;
+        mirror = null; nint source = shown.Source; shown.Dispose();
+        WindowPicker.Restore(source, mirrorPlacement);
+        controller.Paused = false;
+        return true;
+    }
+    async Task EndMirror()
+    {
+        if (mirror == null) return;
+        // A window closed or a tile clicked during a fade ends the show once the curtain is gone.
+        if (switching) { BeginInvoke(async () => { await Task.Delay(300); await EndMirror(); }); return; }
+        if (ending || controller.Screen is not Screen screen) { StopMirror(); return; }
+        await Faded(screen, () => { StopMirror(); controller.Scan(settings); if (!controller.Select(Source.Library)) notice = controller.Message; });
+        if (!ending) RefreshState();
+    }
+
     void OpenSettings()
     {
         settingsOpen = true;
@@ -596,7 +698,7 @@ internal sealed class MainForm : Form
     // Puts JW and the second Zoom window right on the presentation monitor, then restores the chosen tile.
     async Task ArrangeWindows(bool ask = true, bool primary = false)
     {
-        if (demo || ending || quickStarting || settingsOpen || meetingBusy || meetingConfirmOpen || sharingBusy || switching) return;
+        if (demo || ending || quickStarting || settingsOpen || meetingBusy || meetingConfirmOpen || sharingBusy || switching || mirror != null) return;
         if (ask && !Ask(L.T("Ustaw okna"), L.T("Ponownie ustawić okna JW Library\noraz Zoom?"))) return;
         var keep = controller.Selected;
         switching = true; controller.Paused = true; windowsButton.Enabled = false;
@@ -888,7 +990,7 @@ internal sealed class MainForm : Form
             { m.Result = 3; return; }
         }
         if (m.Msg == 0x0312 && m.WParam == 1)
-        { if (quickStarting || sharingBusy) return; startupChoicePending = false; _ = Switch(Rules.DuringSharing(Rules.Toggle(pending ?? controller.Selected, controller.VisibleSource()), controller.ZoomLocked)); return; }
+        { if (quickStarting || sharingBusy || mirror != null) return; startupChoicePending = false; _ = Switch(Rules.DuringSharing(Rules.Toggle(pending ?? controller.Selected, controller.VisibleSource()), controller.ZoomLocked)); return; }
         base.WndProc(ref m);
     }
     void CreateDemoWindows()
@@ -912,6 +1014,7 @@ internal sealed class SettingsForm : Form
     readonly ComboBox monitors;
     readonly ComboBox languages;
     readonly CheckBox fade, minimize, hideHints, panelTopmost;
+    readonly CheckBox mirrorCursor = null!, mirrorPageOnly = null!;
     readonly CheckBox quickStart = null!;
     readonly CheckBox meetingControl = null!;
     readonly CheckBox hostTools = null!;
@@ -936,7 +1039,7 @@ internal sealed class SettingsForm : Form
     public SettingsForm(Settings value, bool allowZoomSignIn = false)
     {
         Result = value; key = value.HotkeyKey; modifiers = value.HotkeyModifiers; accounts.AddRange(value.ZoomAccounts);
-        Text = L.T("Ustawienia programu"); Icon = Theme.Icon(); ClientSize = new(508, 730);
+        Text = L.T("Ustawienia programu"); Icon = Theme.Icon(); ClientSize = new(508, 770);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent; BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Font(10); AutoScaleMode = AutoScaleMode.Dpi;
         var displayHeading = Theme.Label(L.T("Ekran prezentacji"), 24, 21, 420, 36, 15, Theme.Text, FontStyle.Bold);
@@ -988,7 +1091,7 @@ internal sealed class SettingsForm : Form
             }
             Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, PanelTopmost = panelTopmost.Checked, QuickStartEnabled = quickStart.Checked, MeetingControlEnabled = meetingControl.Checked, HostToolsPanel = hostTools.Checked, PollEnabled = poll.Checked, PollMinutes = (int)pollMinutes.Value, MeetingId = QuickStart.NormalizeId(meetingId.Text), ZoomAccounts = accounts, ZoomAccount = zoomAccount.SelectedIndex, HotkeyKey = key, HotkeyModifiers = modifiers, Schedule = scheduleEditor.Value };
             Result.Messages = messagesEditor.Value;
-            Result.Windows = layoutValue();
+            Result.Windows = layoutValue(); Result.MirrorCursor = mirrorCursor.Checked; Result.MirrorPageOnly = mirrorPageOnly.Checked;
             DialogResult = DialogResult.OK; Close();
         };
         foreach (Control control in Controls) { if (control.Top >= 318) control.Top += 37; control.Top += 72; }
@@ -998,7 +1101,7 @@ internal sealed class SettingsForm : Form
         languages.SelectedIndex = value.Language == "en" ? 1 : value.Language == "ru" ? 2 : value.Language == "lt" ? 3 : 0;
         Controls.Add(languages);
 
-        tabs = new TabControl { Location = new(12, 12), Size = new(484, 659), ItemSize = new(0, 36), Font = TabFont, Padding = new Point(12, 4), DrawMode = TabDrawMode.OwnerDrawFixed };
+        tabs = new TabControl { Location = new(12, 12), Size = new(484, 699), ItemSize = new(0, 36), Font = TabFont, Padding = new Point(12, 4), DrawMode = TabDrawMode.OwnerDrawFixed };
         tabs.DrawItem += (_, e) =>
         {
             bool selected = e.Index == tabs.SelectedIndex;
@@ -1039,13 +1142,18 @@ internal sealed class SettingsForm : Form
         }
         ShowLayout(value.Windows);
         var defaults = Theme.Button(L.T("Przywróć domyślne"), 24, 466, 300, 32); defaults.Click += (_, _) => ShowLayout(new()); windowsTab.Controls.Add(defaults);
+        mirrorCursor = new CheckBox { Text = L.T("Pokazuj kursor na drugim ekranie"), Location = new(24, 520), Size = new(420, 30), Font = Theme.Font(10), ForeColor = Theme.Text, Checked = value.MirrorCursor };
+        windowsTab.Controls.Add(mirrorCursor);
+        mirrorPageOnly = new CheckBox { Text = L.T("Ukrywaj panel sterowania udostępnianego okna"), Location = new(24, 552), Size = new(420, 30), Font = Theme.Font(10), ForeColor = Theme.Text, Checked = value.MirrorPageOnly };
+        windowsTab.Controls.Add(mirrorPageOnly);
+        windowsTab.Controls.Add(Theme.Label(L.T("W przeglądarce: tylko strona, bez kart i paska adresu."), 24, 584, 420, 56, 9, Theme.Muted));
         layoutValue = () => new WindowLayout { JwPercent = (int)jwShare.Value, Gap = (int)gapField.Value, Bottom = (int)bottomField.Value, Left = (int)leftField.Value == iconWidth ? null : (int)leftField.Value, Top = (int)topField.Value == iconHeight ? null : (int)topField.Value, Right = (int)rightField.Value };
         var existing = Controls.Cast<Control>().Where(c => c != save && c != cancel).ToArray();
         foreach (var control in existing) general.Controls.Add(control);
         tabs.TabPages.AddRange([general, startTab, meetingsTab, messagesTab, windowsTab]); Controls.Add(tabs);
         // Headers are as wide as their captions; the pages keep the window's own font.
         foreach (TabPage page in tabs.TabPages) page.Font = Font;
-        cancel.Location = new(280, 685); save.Location = new(393, 685);
+        cancel.Location = new(280, 725); save.Location = new(393, 725);
 
         quickStart = new CheckBox { Text = L.T("Szybki start"), Location = new(24, 24), Size = new(420, 30), Font = Theme.Font(12, FontStyle.Bold), ForeColor = Theme.Text, Checked = value.QuickStartEnabled };
         startTab.Controls.Add(quickStart);

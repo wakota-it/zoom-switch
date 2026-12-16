@@ -81,6 +81,7 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int Size, Flags; public nint Handle; public Point Position; }
     [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    internal static bool KeyDown(int key) => GetAsyncKeyState(key) < 0;
     internal static bool SendZoomFullScreenShortcut(nint window)
     {
         const ushort alt = 0x12, f = 0x46;
@@ -306,7 +307,7 @@ internal static class Finder
         }
         string message = library.Count > 1 || zoom.Count > 1 ? L.T("Na tym monitorze jest kilka pasujących okien. Pozostaw tam tylko dodatkowe okna aplikacji.") :
             library.Count == 0 ? L.T("Nie znaleziono dodatkowego okna JW Library na wybranym monitorze.") :
-            zoom.Count == 0 ? L.T("Nie znaleziono dodatkowego okna Zoom. Włącz Podwójne okno i umieść je na tym monitorze.") : L.T("Oba okna są gotowe. Wybierz, co ma być na wierzchu.");
+            zoom.Count == 0 ? L.T("Nie znaleziono dodatkowego okna Zoom. Włącz drugi ekran Zoom i umieść go na tym monitorze.") : L.T("Oba okna są gotowe. Wybierz, co ma być na wierzchu.");
         return new(Make(library, Source.Library), Make(zoom, Source.Zoom), message);
     }
 }

@@ -57,6 +57,15 @@ internal static class ScheduleTests
         plan.Weekday = DayOfWeek.Monday; plan.WeekdayTime = "00:05"; plan.LeadMinutes = 10;
         check(plan.UpcomingToday(new DateTime(2026, 12, 13, 23, 55, 0)) == null && plan.UpcomingToday(clock.Date) == clock.Date.AddMinutes(5), "cross-midnight automatic start does not show countdown on the preceding day");
         check(plan.Due(new DateTime(2026, 12, 13, 23, 55, 0)).Single().MeetingAt == new DateTime(2026, 12, 14, 0, 5, 0), "start on the previous calendar day when lead time crosses midnight");
+        var once = new MeetingScheduleSettings { Enabled = true, Weekday = DayOfWeek.Tuesday, Weekend = DayOfWeek.Sunday, WeekdayTime = "18:30", WeekendTime = "11:00", LeadMinutes = 10,
+            OneTime = [new DateTime(2026, 12, 17, 10, 0, 0), new DateTime(2026, 12, 15, 10, 0, 0), new DateTime(2026, 12, 15, 18, 30, 0)] };
+        check(once.Due(new DateTime(2026, 12, 17, 9, 50, 0)).Single() is { Key: "once:2026-12-17_10:00", MeetingAt.Hour: 10 }, "a one-time meeting starts on its own date and hour");
+        check(!once.Due(new DateTime(2026, 12, 18, 9, 50, 0)).Any() && !once.Due(new DateTime(2026, 12, 17, 9, 49, 0)).Any(), "a one-time meeting runs only on its date after the lead time");
+        check(once.Due(new DateTime(2026, 12, 15, 9, 50, 0)).Count() == 1 && once.Due(new DateTime(2026, 12, 15, 18, 20, 0)).Count() == 1, "a one-time meeting and the regular one both run on the same day");
+        check(once.UpcomingToday(new DateTime(2026, 12, 15, 8, 0, 0)) == new DateTime(2026, 12, 15, 10, 0, 0) && once.UpcomingToday(new DateTime(2026, 12, 15, 11, 0, 0)) == new DateTime(2026, 12, 15, 18, 30, 0)
+            && once.UpcomingToday(new DateTime(2026, 12, 17, 8, 0, 0)) == new DateTime(2026, 12, 17, 10, 0, 0), "the panel counts down to the nearest regular or one-time meeting today");
+        check(System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Schedule = once }))!.Schedule.OneTime.Count == 3
+            && System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.Schedule.OneTime.Count == 0, "one-time meetings survive a settings round trip and start empty");
         string folder = Path.Combine(Path.GetTempPath(), "ZoomScheduleTest-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, "ledger.json");

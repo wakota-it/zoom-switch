@@ -108,6 +108,8 @@ internal sealed class Settings
     public string ProtectedMeetingPasscode { get; set; } = "";
     public MeetingScheduleSettings Schedule { get; set; } = new();
     public WindowLayout Windows { get; set; } = new();
+    public bool MirrorCursor { get; set; }
+    public bool MirrorPageOnly { get; set; }
     public MeetingMessages Messages { get; set; } = new();
     public uint HotkeyModifiers { get; set; }
     public uint HotkeyKey { get; set; }
