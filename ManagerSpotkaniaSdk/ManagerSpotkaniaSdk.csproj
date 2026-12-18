@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ManagerSpotkaniaSdk</AssemblyName>
     <RootNamespace>Ekran</RootNamespace>
-    <Version>1.1.42</Version>
+    <Version>1.1.50</Version>
     <Product>MANAGER SPOTKANIA SDK</Product>
     <AssemblyTitle>MANAGER SPOTKANIA SDK</AssemblyTitle>
     <ApplicationManifest>app.manifest</ApplicationManifest>

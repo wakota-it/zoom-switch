@@ -216,7 +216,7 @@ internal static class Tests
                 Check(refused && File.Exists(shortcutPath), "never remove a shortcut owned by someone else");
             }
             finally { if (File.Exists(shortcutPath)) File.Delete(shortcutPath); string iconPath = Path.Combine(shortcutFolder, QuickStartShortcut.IconName); if (File.Exists(iconPath)) File.Delete(iconPath); Directory.Delete(shortcutFolder); }
-            Check(defaults.HotkeyKey == 0, "shortcut disabled by default");
+            Check(defaults.HotkeyKey == 0 && defaults.ShareHotkeyKey == 0 && defaults.AutoSpotlight, "shortcut disabled by default");
             Check(defaults.Fade, "fade enabled by default");
             Check(defaults.Language == "pl", "existing portable settings retain Polish by default");
             Check(Rules.IsSelectionHintClass("ZMonitorNumberIndicator"), "recognize Zoom monitor marker");
@@ -241,8 +241,8 @@ internal static class Tests
             L.Set("unsupported"); Check(L.Language == "pl", "invalid language falls back to Polish");
             var oldSettings = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"HotkeyKey\":65,\"HotkeyModifiers\":3}")!;
             Check(oldSettings.Language == "pl" && oldSettings.HotkeyKey == 65 && !oldSettings.PanelTopmost, "older user settings remain compatible without enabling panel topmost");
-            var roundTrip = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "lt", HotkeyKey = 66, HotkeyModifiers = 2, PanelTopmost = true }))!;
-            Check(roundTrip.Language == "lt" && roundTrip.HotkeyKey == 66 && roundTrip.PanelTopmost, "language, shortcut and panel topmost persist together");
+            var roundTrip = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(new Settings { Language = "lt", HotkeyKey = 66, HotkeyModifiers = 2, ShareHotkeyKey = 83, ShareHotkeyModifiers = 3, PanelTopmost = true }))!;
+            Check(roundTrip.Language == "lt" && roundTrip.HotkeyKey == 66 && roundTrip.ShareHotkeyKey == 83 && roundTrip.ShareHotkeyModifiers == 3 && roundTrip.PanelTopmost, "language, shortcut and panel topmost persist together");
             L.Set("pl");
             L.Set("pl");
             Console.WriteLine($"PASS: {count} checks. No external windows were read or changed."); return 0;

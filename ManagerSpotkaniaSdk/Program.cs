@@ -99,6 +99,7 @@ internal sealed class Settings
     public bool HideZoomSelectionHints { get; set; } = true;
     public bool MinimizePanel { get; set; } = false;
     public bool PanelTopmost { get; set; } = false;
+    public bool AutoSpotlight { get; set; } = true;
     public bool QuickStartEnabled { get; set; }
     public bool MeetingControlEnabled { get; set; } = true;
     public bool HostToolsPanel { get; set; } = true;
@@ -113,6 +114,8 @@ internal sealed class Settings
     public MeetingMessages Messages { get; set; } = new();
     public uint HotkeyModifiers { get; set; }
     public uint HotkeyKey { get; set; }
+    public uint ShareHotkeyModifiers { get; set; }
+    public uint ShareHotkeyKey { get; set; }
     public List<ZoomAccountEntry> ZoomAccounts { get; set; } = [];
     public int ZoomAccount { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]

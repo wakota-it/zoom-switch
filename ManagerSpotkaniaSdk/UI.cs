@@ -5,7 +5,7 @@ namespace Ekran;
 internal static class Theme
 {
     public static readonly Color Bg = Color.FromArgb(17, 21, 30), Surface = Color.FromArgb(27, 33, 45), Text = Color.FromArgb(242, 244, 250), Muted = Color.FromArgb(158, 169, 188), Purple = Color.FromArgb(185, 164, 255), Cyan = Color.FromArgb(108, 217, 224);
-    public static readonly Color ZoomBlue = Color.FromArgb(11, 92, 255), ZoomText = Color.FromArgb(98, 156, 255);
+    public static readonly Color ZoomBlue = Color.FromArgb(11, 92, 255), ZoomText = Color.FromArgb(98, 156, 255), Spotlight = Color.FromArgb(86, 220, 158);
     public static Font Font(float size, FontStyle style = FontStyle.Regular) => new("Segoe UI", size, style);
     public static Label Label(string text, int x, int y, int w, int h, float size = 10, Color? color = null, FontStyle style = FontStyle.Regular) => new() { Text = text, Location = new(x, y), Size = new(w, h), Font = Font(size, style), ForeColor = color ?? Text, BackColor = Color.Transparent };
     public static Button Button(string text, int x, int y, int w, int h)
@@ -54,6 +54,11 @@ internal sealed class SourceButton : Button
     }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool Chosen { get; set; }
+    // A spinner while this tile is being brought to the presentation monitor.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Loading { get; set { field = value; spinner.Enabled = value; Invalidate(); } }
+    readonly System.Windows.Forms.Timer spinner = new() { Interval = 40 };
+    int spin;
     public Color Accent { get; }
     public string Caption { get; }
     public string Detail { get; }
@@ -71,6 +76,7 @@ internal sealed class SourceButton : Button
         Text = caption; AccessibleName = L.T("Pokaż ") + caption; TabStop = true; Cursor = Cursors.Hand;
         FlatStyle = FlatStyle.Flat; Font = Theme.Font(13, FontStyle.Bold);
         MouseEnter += (_, _) => { hover = true; Invalidate(); }; MouseLeave += (_, _) => { hover = false; Invalidate(); };
+        spinner.Tick += (_, _) => { spin = (spin + 30) % 360; Invalidate(); };
     }
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -92,20 +98,24 @@ internal sealed class SourceButton : Button
         }
         g.DrawImage(appImage, imageBounds, imageCrop, GraphicsUnit.Pixel);
         g.Restore(imageState);
-        if (Chosen) { g.FillEllipse(accent, Width - 32, 24, 9, 9); }
+        if (Loading) { using var arc = new Pen(Accent, 3f) { StartCap = LineCap.Round, EndCap = LineCap.Round }; g.DrawArc(arc, Width - 40, 18, 22, 22, spin, 270); }
+        else if (Chosen) { g.FillEllipse(accent, Width - 32, 24, 9, 9); }
         TextRenderer.DrawText(g, Caption, captionFont, new Rectangle(19, 62, Width - 34, 30), Enabled ? Theme.Text : Theme.Muted, TextFormatFlags.Left);
         TextRenderer.DrawText(g, L.T(Detail), detailFont, new Rectangle(20, 96, Width - 30, 25), Theme.Muted, TextFormatFlags.Left);
         if (Focused) { using var focus = new Pen(Accent) { DashStyle = DashStyle.Dot }; g.DrawRectangle(focus, 8, 8, Width - 17, Height - 17); }
     }
-    protected override void Dispose(bool disposing) { if (disposing) { captionFont.Dispose(); detailFont.Dispose(); appImage.Dispose(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { spinner.Dispose(); captionFont.Dispose(); detailFont.Dispose(); appImage.Dispose(); } base.Dispose(disposing); }
 }
 
 internal sealed class HeaderButton : Button
 {
-    readonly bool checklist, windows, mirror;
-    internal HeaderButton(bool checklist = false, bool windows = false, bool mirror = false)
+    readonly bool checklist, windows, mirror, spotlight;
+    // Spotlight button only: my video is spotlighted for everyone.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Lit { get; set { field = value; ForeColor = value ? Theme.Spotlight : Theme.Muted; Invalidate(); } }
+    internal HeaderButton(bool checklist = false, bool windows = false, bool mirror = false, bool spotlight = false)
     {
-        this.checklist = checklist; this.windows = windows; this.mirror = mirror;
+        this.checklist = checklist; this.windows = windows; this.mirror = mirror; this.spotlight = spotlight;
         FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
         BackColor = Theme.Bg; ForeColor = Theme.Muted;
         FlatAppearance.MouseOverBackColor = Theme.Surface;
@@ -118,6 +128,19 @@ internal sealed class HeaderButton : Button
         base.OnPaint(e);
         var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
         float cx = Width / 2f, cy = Height / 2f, radius = Math.Min(Width, Height) * 0.27f;
+        if (spotlight)
+        {
+            // A person under a beam of light, green while the spotlight is on.
+            g.TranslateTransform(cx, cy);
+            g.ScaleTransform(radius / 8f, radius / 8f);
+            using var solid = new SolidBrush(ForeColor);
+            using var beam = new SolidBrush(Color.FromArgb(Lit ? 80 : 35, ForeColor));
+            g.FillPolygon(solid, new PointF[] { new(-5, -14), new(5, -14), new(3, -10), new(-3, -10) }); // lamp
+            g.FillPolygon(beam, new PointF[] { new(-3, -10), new(3, -10), new(13, 14), new(-13, 14) });
+            g.FillEllipse(solid, -3.5f, -1, 7, 7); // person
+            g.FillPie(solid, -7, 7, 14, 14, 180, 180);
+            return;
+        }
         if (mirror)
         {
             // A window with an arrow pointing to the presentation screen.
@@ -244,7 +267,7 @@ internal sealed class MainForm : Form
     readonly SelectionHints selectionHints = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     readonly SourceButton library, zoom;
-    readonly HeaderButton options, stepsButton, windowsButton, mirrorButton;
+    readonly HeaderButton options, stepsButton, windowsButton, mirrorButton, spotlightButton;
     readonly MirrorTile mirrorTile;
     MirrorWindow? mirror;
     WindowPicker.Placement mirrorPlacement;
@@ -261,6 +284,8 @@ internal sealed class MainForm : Form
     bool quickStarting;
     bool settingsOpen;
     bool sharingBusy;
+    // spotlightOn: Zoom spotlights my video now; spotlightWanted: JW brings it back after the Zoom tile took it down.
+    bool spotlightOn, spotlightWanted;
     MeetingScheduleLedger? scheduleLedger;
     readonly System.Windows.Forms.Timer scheduleTimer = new() { Interval = 10000 };
     readonly System.Windows.Forms.Timer countdownTimer = new() { Interval = 1000 };
@@ -305,6 +330,9 @@ internal sealed class MainForm : Form
         Controls.Add(options); tooltips.SetToolTip(options, L.T("Ustawienia"));
         options.Click += (_, _) => OpenSettings();
         Controls.Add(Theme.Label(L.T("Co pokazać?"), 24, 45, 430, 47, 25, Theme.Text, FontStyle.Bold));
+        spotlightButton = new HeaderButton(spotlight: true) { Location = new(418, 298), Size = new(40, 40), TabIndex = 4, Visible = false, AccessibleName = L.T("Wyróżnienie mojego wideo") };
+        Controls.Add(spotlightButton); tooltips.SetToolTip(spotlightButton, spotlightButton.AccessibleName);
+        spotlightButton.Click += async (_, _) => await ToggleSpotlight();
         monitorLabel = Theme.Label(L.T("Wyszukuję drugi monitor…"), 32, 104, 429, 24, 10, Theme.Muted); Controls.Add(monitorLabel);
         library = new("JW Library", L.T("Materiały i multimedia"), Theme.Purple, new(26, 144, 210, 135));
         zoom = new("Zoom", L.T("Obraz ze spotkania"), Theme.ZoomBlue, new(252, 144, 210, 135));
@@ -313,8 +341,8 @@ internal sealed class MainForm : Form
         mirrorTile.Click += async (_, _) => await EndMirror();
         library.Click += async (_, _) => await Choose(Source.Library);
         zoom.Click += async (_, _) => await Choose(Source.Zoom);
-        state = Theme.Label(L.T("Wybierz okno, które ma być na wierzchu"), 26, 298, 436, 24, 10, Theme.Text, FontStyle.Bold); Controls.Add(state);
-        hint = Theme.Label("", 26, 328, 436, 43, 9, Theme.Muted); Controls.Add(hint);
+        state = Theme.Label(L.T("Wybierz okno, które ma być na wierzchu"), 26, 298, 384, 24, 10, Theme.Text, FontStyle.Bold); Controls.Add(state);
+        hint = Theme.Label("", 26, 328, 384, 43, 9, Theme.Muted); Controls.Add(hint);
         shortcut = Theme.Label("", 26, 376, 210, 20, 9, Theme.Muted); Controls.Add(shortcut);
         countdownCaption = Theme.Label(L.T("Do spotkania"), 26, 396, 210, 15, 8, Theme.Muted); Controls.Add(countdownCaption);
         countdown = Theme.Label("", 26, 410, 210, 28, 13, Theme.Text, FontStyle.Bold); Controls.Add(countdown);
@@ -368,7 +396,7 @@ internal sealed class MainForm : Form
         FormClosing += (_, e) =>
         {
             ending = true; meetingCancellation.Cancel(); checklist?.Dispose(); timer.Stop(); scheduleTimer.Stop(); countdownTimer.Stop(); foreach (nint h in hooks) Native.UnhookWinEvent(h); hooks.Clear();
-            Native.UnregisterHotKey(Handle, 1); controller.Dispose(); selectionHints.Dispose(); tooltips.Dispose();
+            Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 3); controller.Dispose(); selectionHints.Dispose(); tooltips.Dispose();
             foreach (var window in demoWindows) window.Close();
             StopMirror();
         };
@@ -427,7 +455,9 @@ internal sealed class MainForm : Form
             shortcut.Text = shortcut.Visible ? L.T("Skrót: ") + Theme.Hotkey(settings.HotkeyModifiers, settings.HotkeyKey) : "";
             if (!hotkeyRegistered && settings.HotkeyKey != 0) shortcut.Text += L.T(" (zajęty)");
             bool conferenceOpen = MeetingControls.MeetingOpen();
-            if (!conferenceOpen && !meetingBusy) meetingActive = openingAttempted = openingConfirmed = false;
+            if (!conferenceOpen && !meetingBusy) meetingActive = openingAttempted = openingConfirmed = spotlightOn = spotlightWanted = false;
+            spotlightButton.Visible = meetingActive && !demo; spotlightButton.Enabled = !meetingBusy;
+            if (spotlightButton.Lit != spotlightOn) spotlightButton.Lit = spotlightOn;
             if (checklist is { IsDisposed: false })
                 checklist.EnableRetry(conferenceOpen && !quickStarting && !meetingBusy && !meetingConfirmOpen &&
                     !settingsOpen && checklist.Starting != meetingActive);
@@ -453,7 +483,7 @@ internal sealed class MainForm : Form
 
     async Task Choose(Source source)
     {
-        if (sharingBusy || mirror != null) return;
+        if (sharingBusy || mirror != null || switching) return;
         startupChoicePending = false;
         if (controller.ZoomLocked && source == Source.Library) return;
         // An active JW tile stays selected; clicking the active Zoom tile brings JW back.
@@ -541,9 +571,17 @@ internal sealed class MainForm : Form
         tooltips.SetToolTip(countdown, next?.ToString("dd.MM.yyyy HH:mm"));
     }
 
+    // Until the switch ends the chosen tile spins and the other one is locked.
     async Task Switch(Source source)
     {
         if (switching) { pending = source; return; }
+        var (tile, other) = source == Source.Zoom ? (zoom, library) : (library, zoom);
+        tile.Loading = true; other.Enabled = false;
+        try { await SwitchTo(source); }
+        finally { tile.Loading = false; if (!ending) RefreshState(); }
+    }
+    async Task SwitchTo(Source source)
+    {
         if (source == Source.Zoom && !demo && !controller.ZoomLocked && !StartupWindows.SecondaryZoomReady(settings))
         {
             // Zoom can move its second window (e.g. during a share): put it back full screen before raising it.
@@ -568,6 +606,13 @@ internal sealed class MainForm : Form
             finally { controller.Paused = false; switching = false; controller.Scan(settings); }
         }
         if (!controller.CanSelect(source, out string error)) { notice = error; RefreshState(); return; }
+        string? spotlightWarning = null;
+        if (source == Source.Zoom && settings.AutoSpotlight && spotlightOn && meetingActive && !meetingBusy && !demo)
+        {
+            switching = true;
+            try { spotlightWarning = await Spotlight(false); } finally { switching = false; }
+            if (ending) return;
+        }
         notice = null; switching = true;
         try
         {
@@ -579,10 +624,41 @@ internal sealed class MainForm : Form
             else if (!controller.Select(source)) notice = controller.Message;
         }
         catch (Exception e) { notice = L.T("Przełączenie nie powiodło się: ") + e.Message; }
-        finally { switching = false; RefreshState(); }
+        finally { switching = false; }
+        if (source == Source.Library && settings.AutoSpotlight && spotlightWanted && !spotlightOn && meetingActive && !meetingBusy && controller.Selected == Source.Library)
+        {
+            switching = true;
+            try { spotlightWarning = await Spotlight(true); } finally { switching = false; }
+        }
+        notice ??= spotlightWarning;
         if (ending) return;
+        RefreshState();
         if (pending is Source next) { pending = null; await Switch(next); }
         else if (settings.MinimizePanel && notice == null) WindowState = FormWindowState.Minimized;
+    }
+
+    // The room sees my spotlighted camera on the Zoom tile, so that tile takes the spotlight down and JW puts it back.
+    async Task<string?> Spotlight(bool on)
+    {
+        string? problem = null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(meetingCancellation.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(8));
+        try { await ZoomSdk.Run("spotlight", on ? "1" : "0", line => { if (line is "@spotlight-failed" or "@spotlight-too-few") problem = SpotlightProblem(on, line); }, limit.Token); }
+        catch (Exception e) when (e is not OperationCanceledException) { problem = SpotlightProblem(on, ""); }
+        catch (OperationCanceledException) { if (ending) return null; problem = SpotlightProblem(on, ""); }
+        if (problem == null) spotlightOn = on;
+        return problem;
+    }
+    static string SpotlightProblem(bool on, string line) =>
+        L.T(line == "@spotlight-too-few" ? "Zoom wyróżnia wideo dopiero przy co najmniej 3 uczestnikach." : on ? "Zoom nie wyróżnił wideo." : "Zoom nie zdjął wyróżnienia.");
+    // The spotlight icon switches it at once; the tiles then follow that choice.
+    async Task ToggleSpotlight()
+    {
+        if (switching || meetingBusy || !meetingActive || demo) return;
+        switching = true; spotlightButton.Enabled = false;
+        try { notice = await Spotlight(!spotlightOn); spotlightWanted = spotlightOn; }
+        finally { switching = false; }
+        if (!ending) RefreshState();
     }
 
     async Task ShowWindow()
@@ -643,7 +719,7 @@ internal sealed class MainForm : Form
     void OpenSettings()
     {
         settingsOpen = true;
-        Native.UnregisterHotKey(Handle, 1); hotkeyRegistered = false;
+        Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 3); hotkeyRegistered = false;
         using var dialog = new SettingsForm(settings, allowZoomSignIn: !demo) { TopMost = true };
         ProgressWindow.Yield = true;
         DialogResult result;
@@ -865,9 +941,9 @@ internal sealed class MainForm : Form
             var progress = new Progress<string>(text =>
             {
                 if (ending || !meetingBusy || window != checklist) return;
-                if (text == "@spotlight-failed")
+                if (text is "@spotlight-failed" or "@spotlight-too-few")
                 {
-                    spotlightWarning = L.T(activate ? "Zoom nie wyróżnił wideo." : "Zoom nie zdjął wyróżnienia.");
+                    spotlightWarning = SpotlightProblem(activate, text);
                     window.StepWarning(activate ? "Wyróżnienie mojego wideo" : "Zdjęcie wyróżnienia", spotlightWarning);
                     return;
                 }
@@ -875,8 +951,9 @@ internal sealed class MainForm : Form
                 notice = text + "…"; RefreshState();
             });
             if (activate) meetingStartedAt = DateTime.Now;
-            await MeetingWorker.Run(activate ? "start" : "stop", text => ((IProgress<string>)progress).Report(text), meetingCancellation.Token, timing: line => timings.Add(line));
-            meetingActive = activate;
+            bool zoomShown = activate && settings.AutoSpotlight && controller.Selected == Source.Zoom;
+            await ZoomSdk.Run(activate ? "start" : "stop", zoomShown ? "no-spotlight" : "", text => ((IProgress<string>)progress).Report(text), meetingCancellation.Token, timing: line => timings.Add(line));
+            meetingActive = spotlightWanted = activate; spotlightOn = activate && !zoomShown && spotlightWarning == null;
             pollRun++;
             if (activate && settings.PollEnabled) _ = OpenPollsLater(pollRun);
             if (!activate)
@@ -932,7 +1009,9 @@ internal sealed class MainForm : Form
     }
     void RegisterShortcut()
     {
-        Native.UnregisterHotKey(Handle, 1); hotkeyRegistered = false;
+        Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 3); hotkeyRegistered = false;
+        if (settings.ShareHotkeyKey != 0 && !Native.RegisterHotKey(Handle, 3, settings.ShareHotkeyModifiers | 0x4000, settings.ShareHotkeyKey))
+            notice = L.T("Skrót do udostępniania ekranu jest zajęty. W ustawieniach wybierz inną kombinację.");
         if (settings.HotkeyKey == 0) return;
         hotkeyRegistered = Native.RegisterHotKey(Handle, 1, settings.HotkeyModifiers | 0x4000, settings.HotkeyKey);
         if (!hotkeyRegistered) notice = L.T("Wybrany skrót jest zajęty. W ustawieniach wybierz inną kombinację.");
@@ -941,11 +1020,11 @@ internal sealed class MainForm : Form
     async Task DetectMeetingState()
     {
         if (demo || ending || meetingBusy || quickStarting || !MeetingControls.MeetingOpen()) return;
-        bool active = false;
-        try { await ZoomSdk.Run("state", "", line => active |= line == "@meeting-active", meetingCancellation.Token); }
+        bool active = false, spotlighted = false;
+        try { await ZoomSdk.Run("state", "", line => { active |= line == "@meeting-active"; spotlighted |= line == "@spotlighted"; }, meetingCancellation.Token); }
         catch { return; }
         if (ending || meetingBusy || quickStarting) return;
-        meetingActive = active; if (active) meetingStartedAt = DateTime.Now; RefreshState(); RefreshCountdown();
+        meetingActive = active; spotlightOn = spotlightWanted = spotlighted; if (active) meetingStartedAt = DateTime.Now; RefreshState(); RefreshCountdown();
     }
     internal void BeginQuickStart()
     {
@@ -991,6 +1070,9 @@ internal sealed class MainForm : Form
         }
         if (m.Msg == 0x0312 && m.WParam == 1)
         { if (quickStarting || sharingBusy || mirror != null) return; startupChoicePending = false; _ = Switch(Rules.DuringSharing(Rules.Toggle(pending ?? controller.Selected, controller.VisibleSource()), controller.ZoomLocked)); return; }
+        // The share shortcut does what the share button does, only while that button is offered.
+        if (m.Msg == 0x0312 && m.WParam == 3)
+        { if (sharePresentation.Visible && sharePresentation.Enabled) _ = sharePresentation.Danger ? StopSharing() : SharePresentation(); return; }
         base.WndProc(ref m);
     }
     void CreateDemoWindows()
@@ -1013,7 +1095,7 @@ internal sealed class SettingsForm : Form
     public Settings Result { get; private set; }
     readonly ComboBox monitors;
     readonly ComboBox languages;
-    readonly CheckBox fade, minimize, hideHints, panelTopmost;
+    readonly CheckBox fade, minimize, hideHints, panelTopmost, autoSpotlight;
     readonly CheckBox mirrorCursor = null!, mirrorPageOnly = null!;
     readonly CheckBox quickStart = null!;
     readonly CheckBox meetingControl = null!;
@@ -1033,13 +1115,13 @@ internal sealed class SettingsForm : Form
     readonly TabPage messagesTab = null!;
     readonly Label startValidation = null!;
     readonly TrackBar duration;
-    readonly TextBox keyBox;
+    readonly TextBox keyBox, shareKeyBox;
     readonly Label validation;
-    uint key, modifiers;
+    uint key, modifiers, shareKey, shareModifiers;
     public SettingsForm(Settings value, bool allowZoomSignIn = false)
     {
-        Result = value; key = value.HotkeyKey; modifiers = value.HotkeyModifiers; accounts.AddRange(value.ZoomAccounts);
-        Text = L.T("Ustawienia programu"); Icon = Theme.Icon(); ClientSize = new(508, 770);
+        Result = value; key = value.HotkeyKey; modifiers = value.HotkeyModifiers; shareKey = value.ShareHotkeyKey; shareModifiers = value.ShareHotkeyModifiers; accounts.AddRange(value.ZoomAccounts);
+        Text = L.T("Ustawienia programu"); Icon = Theme.Icon(); ClientSize = new(508, 790);
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent; BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.Font(10); AutoScaleMode = AutoScaleMode.Dpi;
         var displayHeading = Theme.Label(L.T("Ekran prezentacji"), 24, 21, 420, 36, 15, Theme.Text, FontStyle.Bold);
@@ -1060,20 +1142,28 @@ internal sealed class SettingsForm : Form
         hideHints = Check(L.T("Ukryj oznaczenia monitora przy wyborze w Zoom"), 237, value.HideZoomSelectionHints);
         minimize = Check(L.T("Po wyborze minimalizuj panel na pasek zadań"), 273, value.MinimizePanel);
         panelTopmost = Check(L.T("Zawsze na wierzchu"), 309, value.PanelTopmost);
-        Controls.Add(Theme.Label(L.T("Twój skrót do przełączania"), 25, 318, 420, 26, 11, Theme.Text, FontStyle.Bold));
-        validation = Theme.Label(L.T("Kliknij pole i naciśnij kombinację z Ctrl, Alt lub Shift."), 25, 392, 435, 34, 9, Theme.Muted); Controls.Add(validation);
-        keyBox = new TextBox { Location = new(25, 352), Size = new(327, 30), ReadOnly = true, BackColor = Theme.Surface, ForeColor = Theme.Text, Font = Theme.Font(11), Text = Theme.Hotkey(modifiers, key), AccessibleName = L.T("Naciśnij własny skrót klawiaturowy") };
-        keyBox.KeyDown += (_, e) =>
+        autoSpotlight = Check(L.T("Automatyczne wyróżnienie przy zmianie ekranu"), 345, value.AutoSpotlight);
+        Controls.Add(Theme.Label(L.T("Twój skrót do przełączania"), 25, 354, 420, 26, 11, Theme.Text, FontStyle.Bold));
+        Controls.Add(Theme.Label(L.T("Skrót do udostępniania ekranu"), 25, 436, 420, 26, 11, Theme.Text, FontStyle.Bold));
+        validation = Theme.Label(L.T("Kliknij pole i naciśnij kombinację z Ctrl, Alt lub Shift."), 25, 510, 435, 44, 9, Theme.Muted); Controls.Add(validation);
+        TextBox HotkeyBox(int y, uint shownModifiers, uint shownKey, Action<uint, uint> set)
         {
-            e.SuppressKeyPress = true;
-            if (e.KeyCode is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin) return;
-            uint mod = (e.Control ? 2u : 0) | (e.Alt ? 1u : 0) | (e.Shift ? 4u : 0);
-            if (!Rules.IsValidHotkey(mod, (uint)e.KeyCode)) { validation.Text = L.T("Dodaj Ctrl, Alt lub Shift do wybranego klawisza."); return; }
-            key = (uint)e.KeyCode; modifiers = mod; keyBox.Text = Theme.Hotkey(modifiers, key); validation.Text = "";
-        };
-        Controls.Add(keyBox);
-        var clear = Theme.Button(L.T("Wyczyść"), 365, 350, 93, 31); Controls.Add(clear);
-        clear.Click += (_, _) => { key = modifiers = 0; keyBox.Text = Theme.Hotkey(0, 0); validation.Text = ""; };
+            var box = new TextBox { Location = new(25, y), Size = new(327, 30), ReadOnly = true, BackColor = Theme.Surface, ForeColor = Theme.Text, Font = Theme.Font(11), Text = Theme.Hotkey(shownModifiers, shownKey), AccessibleName = L.T("Naciśnij własny skrót klawiaturowy") };
+            box.KeyDown += (_, e) =>
+            {
+                e.SuppressKeyPress = true;
+                if (e.KeyCode is Keys.ControlKey or Keys.ShiftKey or Keys.Menu or Keys.LWin or Keys.RWin) return;
+                uint mod = (e.Control ? 2u : 0) | (e.Alt ? 1u : 0) | (e.Shift ? 4u : 0);
+                if (!Rules.IsValidHotkey(mod, (uint)e.KeyCode)) { validation.Text = L.T("Dodaj Ctrl, Alt lub Shift do wybranego klawisza."); return; }
+                set(mod, (uint)e.KeyCode); box.Text = Theme.Hotkey(mod, (uint)e.KeyCode); validation.Text = "";
+            };
+            Controls.Add(box);
+            var clear = Theme.Button(L.T("Wyczyść"), 365, y - 2, 93, 31); Controls.Add(clear);
+            clear.Click += (_, _) => { set(0, 0); box.Text = Theme.Hotkey(0, 0); validation.Text = ""; };
+            return box;
+        }
+        keyBox = HotkeyBox(388, modifiers, key, (m, k) => { modifiers = m; key = k; });
+        shareKeyBox = HotkeyBox(470, shareModifiers, shareKey, (m, k) => { shareModifiers = m; shareKey = k; });
         var cancel = Theme.Button(L.T("Anuluj"), 244, 444, 100, 32); cancel.DialogResult = DialogResult.Cancel; Controls.Add(cancel); CancelButton = cancel;
         var save = Theme.Button(L.T("Zapisz"), 357, 444, 101, 32); save.BackColor = Color.FromArgb(63, 52, 99); Controls.Add(save);
         save.Click += (_, _) =>
@@ -1084,24 +1174,26 @@ internal sealed class SettingsForm : Form
             {
                 tabs.SelectedTab = startTab; startValidation.Text = L.T("Wpisz poprawne ID spotkania: od 9 do 11 cyfr."); meetingId.Focus(); return;
             }
-            if (key != 0)
+            if (key != 0 && key == shareKey && modifiers == shareModifiers) { validation.Text = L.T("Wybierz dwa różne skróty."); return; }
+            foreach (var (m, k) in new[] { (modifiers, key), (shareModifiers, shareKey) })
             {
-                if (!Native.RegisterHotKey(Handle, 2, modifiers | 0x4000, key)) { validation.Text = L.T("Ten skrót jest już zajęty. Wybierz inną kombinację."); return; }
+                if (k == 0) continue;
+                if (!Native.RegisterHotKey(Handle, 2, m | 0x4000, k)) { validation.Text = L.T("Ten skrót jest już zajęty. Wybierz inną kombinację."); return; }
                 Native.UnregisterHotKey(Handle, 2);
             }
-            Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, PanelTopmost = panelTopmost.Checked, QuickStartEnabled = quickStart.Checked, MeetingControlEnabled = meetingControl.Checked, HostToolsPanel = hostTools.Checked, PollEnabled = poll.Checked, PollMinutes = (int)pollMinutes.Value, MeetingId = QuickStart.NormalizeId(meetingId.Text), ZoomAccounts = accounts, ZoomAccount = zoomAccount.SelectedIndex, HotkeyKey = key, HotkeyModifiers = modifiers, Schedule = scheduleEditor.Value };
+            Result = new Settings { Language = ((LanguageOption)languages!.SelectedItem!).Id, Monitor = ((MonitorOption)monitors.SelectedItem!).Id, Fade = fade.Checked, Duration = duration.Value, HideZoomSelectionHints = hideHints.Checked, MinimizePanel = minimize.Checked, PanelTopmost = panelTopmost.Checked, AutoSpotlight = autoSpotlight.Checked, QuickStartEnabled = quickStart.Checked, MeetingControlEnabled = meetingControl.Checked, HostToolsPanel = hostTools.Checked, PollEnabled = poll.Checked, PollMinutes = (int)pollMinutes.Value, MeetingId = QuickStart.NormalizeId(meetingId.Text), ZoomAccounts = accounts, ZoomAccount = zoomAccount.SelectedIndex, HotkeyKey = key, HotkeyModifiers = modifiers, ShareHotkeyKey = shareKey, ShareHotkeyModifiers = shareModifiers, Schedule = scheduleEditor.Value };
             Result.Messages = messagesEditor.Value;
             Result.Windows = layoutValue(); Result.MirrorCursor = mirrorCursor.Checked; Result.MirrorPageOnly = mirrorPageOnly.Checked;
             DialogResult = DialogResult.OK; Close();
         };
-        foreach (Control control in Controls) { if (control.Top >= 318) control.Top += 37; control.Top += 72; }
+        foreach (Control control in Controls) { if (control.Top >= 350) control.Top += 32; control.Top += 72; }
         Controls.Add(Theme.Label(L.T("Język aplikacji"), 25, 25, 222, 29, 11, Theme.Text, FontStyle.Bold));
         languages = new ComboBox { Location = new(260, 22), Size = new(198, 29), DropDownStyle = ComboBoxStyle.DropDownList, Font = Theme.Font(10), AccessibleName = "Language / Język / Язык / Kalba" };
         languages.Items.AddRange(new object[] { new LanguageOption("pl", "Polski"), new LanguageOption("en", "English"), new LanguageOption("ru", "Русский"), new LanguageOption("lt", "Lietuvių") });
         languages.SelectedIndex = value.Language == "en" ? 1 : value.Language == "ru" ? 2 : value.Language == "lt" ? 3 : 0;
         Controls.Add(languages);
 
-        tabs = new TabControl { Location = new(12, 12), Size = new(484, 699), ItemSize = new(0, 36), Font = TabFont, Padding = new Point(12, 4), DrawMode = TabDrawMode.OwnerDrawFixed };
+        tabs = new TabControl { Location = new(12, 12), Size = new(484, 719), ItemSize = new(0, 36), Font = TabFont, Padding = new Point(12, 4), DrawMode = TabDrawMode.OwnerDrawFixed };
         tabs.DrawItem += (_, e) =>
         {
             bool selected = e.Index == tabs.SelectedIndex;
@@ -1153,7 +1245,7 @@ internal sealed class SettingsForm : Form
         tabs.TabPages.AddRange([general, startTab, meetingsTab, messagesTab, windowsTab]); Controls.Add(tabs);
         // Headers are as wide as their captions; the pages keep the window's own font.
         foreach (TabPage page in tabs.TabPages) page.Font = Font;
-        cancel.Location = new(280, 725); save.Location = new(393, 725);
+        cancel.Location = new(280, 745); save.Location = new(393, 745);
 
         quickStart = new CheckBox { Text = L.T("Szybki start"), Location = new(24, 24), Size = new(420, 30), Font = Theme.Font(12, FontStyle.Bold), ForeColor = Theme.Text, Checked = value.QuickStartEnabled };
         startTab.Controls.Add(quickStart);

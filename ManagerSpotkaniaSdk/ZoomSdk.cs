@@ -78,7 +78,7 @@ internal static class ZoomSdk
             else if (line.StartsWith("@step ", StringComparison.Ordinal) &&
                      int.TryParse(line.AsSpan(6), out int index) && index >= 0 && index < steps.Length)
                 progress(L.T(steps[index]));
-            else if (line is "@sending" or "@sent" or "@participants-open" or "@share-options-unconfirmed" or "@spotlight-failed" or "@meeting-active") progress(line);
+            else if (line is "@sending" or "@sent" or "@participants-open" or "@share-options-unconfirmed" or "@spotlight-failed" or "@spotlight-too-few" or "@spotlighted" or "@meeting-active") progress(line);
             else if (line == "@startup-media") progress(L.T("Sprawdzam rozłączenie audio i wyłączenie kamery…"));
             else if (line == "@startup-panels") progress(L.T("Otwieram panele uczestników i prowadzącego…"));
         }

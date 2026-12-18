@@ -176,8 +176,11 @@ internal static class NativeTests
                     var brand = panel.Controls.OfType<Label>().Single(label => label.Text == ZoomSdk.Title);
                     var headerIcons = panel.Controls.OfType<HeaderButton>().ToArray();
                     var mirrorTile = panel.Controls.OfType<MirrorTile>().Single();
-                    Check(headerIcons.Length == 4 && headerIcons.Any(b => b.AccessibleName == L.T("Pokaż okno")) && headerIcons.All(b => panel.ClientRectangle.Contains(b.Bounds) && headerIcons.All(o => o == b || !o.Bounds.IntersectsWith(b.Bounds)))
+                    Check(headerIcons.Length == 5 && headerIcons.Any(b => b.AccessibleName == L.T("Pokaż okno")) && headerIcons.All(b => panel.ClientRectangle.Contains(b.Bounds) && headerIcons.All(o => o == b || !o.Bounds.IntersectsWith(b.Bounds)))
                         && !mirrorTile.Visible && mirrorTile.Bounds == Rectangle.Union(panel.Controls.OfType<SourceButton>().First().Bounds, panel.Controls.OfType<SourceButton>().Last().Bounds), "the show-window icon sits in the header and its tile waits hidden in " + language);
+                    var spotlightIcon = headerIcons.Single(b => b.AccessibleName == L.T("Wyróżnienie mojego wideo"));
+                    Check(!spotlightIcon.Visible && panel.Controls.Cast<Control>().All(c => c == spotlightIcon || !c.Bounds.IntersectsWith(spotlightIcon.Bounds)),
+                        "the spotlight icon waits hidden beside the state line without covering anything in " + language);
                     L.Set(language); // the panel reloads the saved language; check the requested one
                     Check(ZoomSdk.Title == language switch { "en" => "MEETING MANAGER SDK", "ru" => "МЕНЕДЖЕР ВСТРЕЧИ SDK", "lt" => "SUSITIKIMO VALDYTOJAS SDK", _ => "MANAGER SPOTKANIA SDK" } &&
                         TextRenderer.MeasureText(ZoomSdk.Title, brand.Font).Width <= brand.Width, "program name is translated and fits the header in " + language);
@@ -289,6 +292,10 @@ internal static class NativeTests
                     var pageHint = windowsTab.Controls.OfType<Label>().Single(l => l.Text == L.T("W przeglądarce: tylko strona, bez kart i paska adresu."));
                     Check(!pageOnlyBox.Checked && TextRenderer.MeasureText(pageOnlyBox.Text, pageOnlyBox.Font).Width + 24 <= pageOnlyBox.Width && TextRenderer.MeasureText(pageHint.Text, pageHint.Font, new Size(pageHint.Width, 0), TextFormatFlags.WordBreak).Height <= pageHint.Height, "the hide-controls option is off by default and its texts fit in " + L.Language);
                     Check(windowsTab.Controls.Cast<Control>().All(c => windowsTab.ClientRectangle.Contains(c.Bounds)), $"window layout fields fit in their tab (bottom {windowsTab.Controls.Cast<Control>().Max(c => c.Bottom)} of {windowsTab.ClientSize})");
+                    var generalTab = tabs.TabPages[0]; tabs.SelectedTab = generalTab; Application.DoEvents();
+                    var autoSpotlightBox = generalTab.Controls.OfType<CheckBox>().Single(b => b.Text == L.T("Automatyczne wyróżnienie przy zmianie ekranu"));
+                    Check(autoSpotlightBox.Checked && TextRenderer.MeasureText(autoSpotlightBox.Text, autoSpotlightBox.Font).Width + 24 <= autoSpotlightBox.Width, $"the automatic spotlight option is on by default and fits in {L.Language} (checked {autoSpotlightBox.Checked}, {TextRenderer.MeasureText(autoSpotlightBox.Text, autoSpotlightBox.Font).Width} + 24 of {autoSpotlightBox.Width})");
+                    Check(generalTab.Controls.Cast<Control>().All(c => generalTab.ClientRectangle.Contains(c.Bounds)), $"both shortcut fields fit the general tab (bottom {generalTab.Controls.Cast<Control>().Max(c => c.Bottom)} of {generalTab.ClientSize})");
                     Check(Enumerable.Range(0, tabs.TabCount).All(i => TextRenderer.MeasureText(tabs.TabPages[i].Text, tabs.Font).Width + 8 <= tabs.GetTabRect(i).Width) &&
                         fields.ContainsKey(L.T("Od góry")), "every tab caption fits its header without squeezing");
                     Check(timer.Top - manual.Bottom < 200, "meeting timer follows the schedule notes without an empty gap");

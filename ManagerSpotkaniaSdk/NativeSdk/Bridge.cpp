@@ -121,9 +121,16 @@ struct HostMeeting {
             return enabled ? me.audioType == ZMToolSuiteAudioType_Voip : me.audioType == ZMToolSuiteAudioType_None;
         };
         if (matches(people->GetMySelf())) return true;
-        return Measure(enabled ? "Join audio" : "Leave audio", [&](auto cb) {
+        if (!Measure(enabled ? "Join audio" : "Leave audio", [&](auto cb) {
             return enabled ? audio->JoinAudio(cb) : audio->LeaveAudio(cb);
-        }) && Verify(matches, seconds(enabled ? 12 : 4)); // some accounts confirm joined audio only after 4+ s
+        })) return false;
+        // Zoom sometimes leaves GetMySelf() stale after joining audio while the meeting shows it connected,
+        // so the host's entry in the participant list counts too.
+        if (Verify([&](const ZMToolSuiteUser& me) { return matches(me) || matches(people->GetUserByUserID(hostId)); },
+                   seconds(enabled ? 12 : 4))) return true; // some accounts confirm joined audio only after 4+ s
+        std::cout << "@timing Audio not confirmed myself=" << people->GetMySelf().audioType
+                  << " byId=" << people->GetUserByUserID(hostId).audioType << std::endl;
+        return false;
     }
 
     bool Camera(bool enabled) const {
@@ -148,13 +155,22 @@ struct HostMeeting {
         return false;
     }
 
-    // A refused spotlight is reported but never fails the start/stop sequence.
-    void Spotlight(bool on) const {
+    // A refused spotlight is reported but never fails the start/stop sequence; true when Zoom changed it.
+    bool Spotlight(bool on) const {
         // Nothing to remove when my video was never spotlighted (e.g. no camera on this computer).
-        if (!on && Current() && !people->GetMySelf().bSpotlighted) return;
-        if (!Current() || !Measure(on ? "Spotlight my video" : "Remove spotlight", [&](auto cb) {
+        if (!on && Current() && !people->GetMySelf().bSpotlighted) return false;
+        if (Current() && Measure(on ? "Spotlight my video" : "Remove spotlight", [&](auto cb) {
             return on ? video->SpotlightMyVideo(cb) : video->UnSpotlightMyVideo(cb);
-        })) std::cout << "@spotlight-failed" << std::endl;
+        })) return true;
+        // Zoom's own reason: 1 too few users, 2 too many spotlighted, 3 user cannot be spotlighted, 4 video off, 5 no privilege, 6 not spotlighted.
+        auto reason = std::make_shared<std::atomic<int>>(-1);
+        if (Current() && (on ? video->CanSpotlight(hostId, [reason](const ZMToolSuiteProxyCanSpotlightResult& r) { *reason = r.result; })
+                             : video->CanUnSpotlight(hostId, [reason](const ZMToolSuiteProxyCanUnSpotlightResult& r) { *reason = r.result; })))
+            WaitFor([&] { return *reason != -1; }, milliseconds(1000));
+        std::cout << "@timing Spotlight refused reason=" << *reason << " video=" << people->GetMySelf().bVideoOn << " participants="
+                  << [&] { auto list = meeting->GetParticipantsList(); return list ? list->GetCount() : -1; }() << std::endl;
+        std::cout << (*reason == ZMToolSuiteProxySpotResult_Fail_NotEnoughUsers ? "@spotlight-too-few" : "@spotlight-failed") << std::endl;
+        return false;
     }
 
     bool Microphone(bool muted) const {
@@ -175,7 +191,7 @@ bool HasCamera() {
     return CM_Get_Device_Interface_List_SizeW(&size, &camera, nullptr, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS || size > 1;
 }
 
-int SetMode(const HostMeeting& host, bool start) {
+int SetMode(const HostMeeting& host, bool start, bool spotlight) {
     if (!start) {
         Step(0);
         if (!host.Camera(false)) return 6;
@@ -207,7 +223,8 @@ int SetMode(const HostMeeting& host, bool start) {
         next([&] { return host.ComputerAudio(true); }) &&
         next([&] { if (HasCamera()) return host.Camera(true); std::cout << "@timing No camera, video left off" << std::endl; return true; }) &&
         next([&] { return host.Microphone(false); }) &&
-        next([&] { host.Spotlight(true); return true; })) {
+        // With the Zoom tile on the presentation monitor the spotlight waits for the JW tile.
+        next([&] { if (spotlight) host.Spotlight(true); else std::cout << "@timing Spotlight deferred to the JW tile" << std::endl; return true; })) {
         Step(++step);
         if (host.ConfirmParticipantLock()) return 0;
         rollback();
@@ -434,6 +451,7 @@ int Run(const std::string& action, const std::string& payload) {
         bool allowed = true;
         if (!host.Current() || !host.Permission(allowed)) return 5;
         if (!allowed && host.people->GetMySelf().audioType == ZMToolSuiteAudioType_Voip) std::cout << "@meeting-active" << std::endl;
+        if (host.people->GetMySelf().bSpotlighted) std::cout << "@spotlighted" << std::endl;
         return 0;
     }
     if (action == "share-window") {
@@ -460,7 +478,8 @@ int Run(const std::string& action, const std::string& payload) {
         return sharing && Measure("Stop share", [&](auto cb) { return sharing->StopShare(cb); }, nullptr, seconds(5)) ? 0 : 16;
     }
     if (sharingScreen) return SharePresentation(host, payload);
-    if (action == "start" || action == "stop") return SetMode(host, action == "start");
+    if (action == "start" || action == "stop") return SetMode(host, action == "start", payload != "no-spotlight");
+    if (action == "spotlight") { host.Spotlight(payload == "1"); return 0; }
     if (action == "chat") {
         const auto message = Wide(payload);
         auto chat = GetChatToolkit();
